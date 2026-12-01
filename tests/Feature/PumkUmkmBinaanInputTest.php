@@ -20,7 +20,7 @@ class PumkUmkmBinaanInputTest extends TestCase
 
     public function test_template_download_contains_the_required_headers(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $response = $this->get(route('pumk-admin.umkm-binaan.template'))
             ->assertOk()
@@ -54,7 +54,7 @@ class PumkUmkmBinaanInputTest extends TestCase
 
     public function test_csv_import_saves_profile_region_and_snapshot_and_skips_duplicate_rows(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $csv = implode("\n", [
             'UMKM Binaan,Alamat,Wilayah,Pemilik,Kontak,Sektor,Pencairan,Tahun,Kolektibilitas,Sisa Pinjaman (Pokok & Bunga),Sisa Pinjaman Pokok,Sisa Pinjaman Bunga,Denda,Status',
             'Toko Uji,Alamat usaha,Kota Madiun,Pemilik Uji,081234567890,Jasa,1.000.000,2026,Lancar,750.000,500.000,250.000,0,Aktif',
@@ -90,7 +90,7 @@ class PumkUmkmBinaanInputTest extends TestCase
 
     public function test_xlsx_import_reads_template_columns_and_saves_rows(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $xlsx = $this->xlsxContent([[
             'UMKM Excel',
             'Alamat Excel',
@@ -126,10 +126,12 @@ class PumkUmkmBinaanInputTest extends TestCase
 
     public function test_manual_create_form_exposes_profile_fields_and_import_tabs(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $this->get(route('pumk-admin.mitra.create'))
             ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertDontSee('images/logo/Logo BRI.png')
             ->assertSee('Input Manual')
             ->assertSee('Import Excel (Input Massal)')
             ->assertSee('Unggah Pasfoto')
@@ -144,7 +146,7 @@ class PumkUmkmBinaanInputTest extends TestCase
     public function test_manual_create_saves_distinct_addresses_and_supporting_documents(): void
     {
         Storage::fake('local');
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $response = $this->post(route('pumk-admin.mitra.store'), [
             'nama_mitra' => 'UMKM Alamat Lengkap',
@@ -225,7 +227,7 @@ class PumkUmkmBinaanInputTest extends TestCase
     private function pumkAdmin(): User
     {
         return User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_admin' => true,
             'is_active' => true,
             'must_change_password' => false,

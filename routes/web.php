@@ -9,11 +9,11 @@ use App\Http\Controllers\AdminProfileController;
 use App\Http\Controllers\AdminProgramController;
 use App\Http\Controllers\AdminTerasPaketController;
 use App\Http\Controllers\AdminTerasProdukController;
+use App\Http\Controllers\ExternalProposalController;
 use App\Http\Controllers\MonitoringUploadController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PublicAuthController;
 use App\Http\Controllers\PublicProfileController;
-use App\Http\Controllers\PumkAdminAuthController;
 use App\Http\Controllers\PumkAdminDashboardController;
 use App\Http\Controllers\PumkBriController;
 use App\Http\Controllers\PumkBriPlanningController;
@@ -33,6 +33,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'pages.public-home')->name('entry');
+Route::get('/proposal-eksternal/ajukan', [ExternalProposalController::class, 'create'])->name('external-proposals.create');
+Route::post('/proposal-eksternal', [ExternalProposalController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('external-proposals.store');
 Route::get('/login', [PublicAuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [PublicAuthController::class, 'login'])->name('login.store');
 
@@ -108,10 +112,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/notifikasi/unread-count', fn (Request $request) => response()->json(['count' => $request->user()->adminNotifications()->where('is_read', false)->count()]))->name('notifications.unread');
         Route::get('/profil', [AdminProfileController::class, 'edit'])->name('profile');
         Route::put('/profil', [AdminProfileController::class, 'update'])->name('profile.update');
+        Route::get('/proposal-eksternal', [ExternalProposalController::class, 'index'])->name('external-proposals.index');
+        Route::get('/proposal-eksternal/{proposal}', [ExternalProposalController::class, 'show'])->name('external-proposals.show');
+        Route::get('/proposal-eksternal/{proposal}/preview', [ExternalProposalController::class, 'preview'])->name('external-proposals.preview');
+        Route::get('/proposal-eksternal/{proposal}/download', [ExternalProposalController::class, 'download'])->name('external-proposals.download');
+        Route::post('/proposal-eksternal/{proposal}/terima', [ExternalProposalController::class, 'accept'])->name('external-proposals.accept');
+        Route::post('/proposal-eksternal/{proposal}/tolak', [ExternalProposalController::class, 'reject'])->name('external-proposals.reject');
     });
 });
 
-Route::middleware(['auth:pumk', 'role:pumk_admin', 'admin.password.changed'])
+Route::middleware(['auth:admin', 'role:admin', 'admin.password.changed'])
     ->prefix('admin/monitoring')
     ->name('pumk-admin.monitoring.')
     ->group(function (): void {
@@ -124,9 +134,9 @@ Route::prefix('admin-pumk')->name('pumk-admin.')->group(function () {
     Route::get('/login', fn () => redirect()->route('login'))->name('login');
     Route::post('/login', [PublicAuthController::class, 'login'])->name('login.store');
 
-    Route::middleware(['auth:pumk', 'role:pumk_admin', 'admin.password.changed'])->group(function () {
-        Route::get('/ganti-password', [PumkAdminAuthController::class, 'showChangePassword'])->name('password.edit');
-        Route::put('/ganti-password', [PumkAdminAuthController::class, 'changePassword'])->name('password.update');
+    Route::middleware(['auth:admin', 'role:admin', 'admin.password.changed'])->group(function () {
+        Route::get('/ganti-password', [AdminAuthController::class, 'showChangePassword'])->name('password.edit');
+        Route::put('/ganti-password', [AdminAuthController::class, 'changePassword'])->name('password.update');
         Route::post('/logout', [PublicAuthController::class, 'logout'])->name('logout');
         Route::redirect('/', '/admin-pumk/home')->name('dashboard');
         Route::get('/home', PumkAdminDashboardController::class)->name('home');

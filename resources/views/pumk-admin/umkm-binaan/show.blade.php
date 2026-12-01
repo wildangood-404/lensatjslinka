@@ -6,13 +6,14 @@
         $binaanLabel = $briMode ? 'UMKM Binaan Via BRI' : 'UMKM Binaan';
         $binaanRoutePrefix = $briMode ? 'pumk-admin.umkm-binaan-bri' : 'pumk-admin.umkm-binaan';
         $mitraRoutePrefix = $briMode ? 'pumk-admin.umkm-binaan-bri' : 'pumk-admin.mitra';
-        $cardRoute = $briMode ? 'pumk-admin.umkm-binaan-bri.card' : 'pumk-admin.mitra.show';
-        $selectedLoan = $mitra->pinjaman->first(
-            fn ($loan) => $loan->status === \App\Models\PumkPinjaman::STATUS_AKTIF && $loan->is_active,
-        ) ?? $mitra->pinjaman->first();
+        $pinjaman = $selectedLoan;
+        $initialTab = request()->query('tab') === 'monitoring'
+            ? 'monitoring'
+            : (request()->query('tab') === 'piutang' && ! $briMode ? 'piutang' : 'profil');
         $profileValue = static fn ($value) => filled($value) ? $value : 'Belum diisi';
         $formatDate = static fn ($value) => $value ? \Illuminate\Support\Carbon::parse($value)->format('d-m-Y') : 'Belum diisi';
         $rupiah = static fn ($value) => 'Rp '.number_format((float) ($value ?? 0), 0, ',', '.');
+        $angka = static fn ($value) => number_format((float) ($value ?? 0), 0, ',', '.');
         $addressDetails = static function (string $prefix) use ($mitra): array {
             $legacyFallback = $prefix === 'ktp';
 
@@ -63,6 +64,14 @@
             'macet' => 'Macet',
             'bermasalah' => 'Bermasalah',
         ];
+        $statusLabels = $collectibilityLabels;
+        $status = array_key_exists('kolektibilitas', $calculation ?? [])
+            ? $calculation['kolektibilitas']
+            : $selectedLoan?->kolektibilitas;
+        $isRescheduled = filled($selectedLoan?->reschedule_ke1)
+            || filled($selectedLoan?->reschedule_ke2)
+            || filled($selectedLoan?->reschedule_ke3)
+            || filled($selectedLoan?->reschedule_ke4);
         $collectibilityClass = match ($selectedLoan?->kolektibilitas) {
             'lancar' => 'is-good',
             'kurang_lancar' => 'is-warning',
@@ -108,6 +117,9 @@
         }))->values();
     @endphp
 
+    @unless($briMode)
+        @include('pumk-admin.mitra.partials.card.styles')
+    @endunless
     <style>
         [x-cloak]{display:none!important}
         .umkm-profile-page{max-width:1280px;padding:18px;border-radius:24px;background:rgba(248,250,252,.72)}
@@ -188,13 +200,68 @@
         .umkm-profile-empty p{margin:5px 0 0;font-size:11px}
         .umkm-profile-section-label{margin:20px 0 10px;color:#334155;font-size:12px;font-weight:700}
         .umkm-profile-page .pumk-primary-button{white-space:nowrap}
+        .profile-card-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:12px}
+        .umkm-profile-page .profile-update-panel{margin-top:24px;border:1px solid #e2e8f0;border-radius:16px;background:#fff;box-shadow:0 2px 6px rgba(15,23,42,.045)}
+        .profile-history-panel{margin-top:24px;border:1px solid #e2e8f0;border-radius:16px;background:#fff;padding:22px;box-shadow:0 2px 6px rgba(15,23,42,.045)}
+        .profile-history-panel>.umkm-profile-section-label:first-child{margin-top:0}
+        .profile-history-panel .umkm-profile-section-label{margin-top:24px}
+        .umkm-profile-page .receivable-brand{grid-template-columns:minmax(125px,180px) minmax(0,1fr) minmax(125px,180px);gap:12px;padding:12px 18px}
+        .umkm-profile-page .receivable-brand img{width:100%;max-width:145px}
+        .umkm-profile-page .receivable-brand-title span{font-size:13px}
+        .umkm-profile-page .receivable-brand-title strong{font-size:clamp(16px,2vw,21px)}
+        .umkm-profile-page .receivable-info{grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr)}
+        .umkm-profile-page .receivable-info-left{padding:14px 18px}
+        .umkm-profile-page .receivable-info-row{grid-template-columns:minmax(120px,145px) 10px minmax(0,1fr);gap:4px;padding:4px 0;font-size:12px;line-height:1.35}
+        .umkm-profile-page .receivable-info-right{padding:14px 18px}
+        .umkm-profile-page .receivable-mini-finance{gap:12px}
+        .umkm-profile-page .receivable-table{width:100%;min-width:760px;table-layout:fixed;font-size:11px}
+        .umkm-profile-page .receivable-col-number{width:5%}
+        .umkm-profile-page .receivable-col-date{width:11%}
+        .umkm-profile-page .receivable-col-proof{width:21%}
+        .umkm-profile-page .receivable-col-amount{width:12.6%}
+        .umkm-profile-page .receivable-table th,.umkm-profile-page .receivable-table td{padding:6px 8px;font-size:11px;line-height:1.35}
+        .umkm-profile-page .receivable-table tbody td,.umkm-profile-page .receivable-table tfoot td{font-variant-numeric:tabular-nums}
+        .umkm-profile-page .receivable-table tbody td:nth-child(n+4),.umkm-profile-page .receivable-table tfoot td:last-child{white-space:nowrap}
+        .umkm-profile-page .receivable-table tfoot td:last-child{padding-right:10px}
         @media(max-width:900px){.umkm-finance-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-        @media(max-width:760px){.umkm-profile-page{padding:12px;border-radius:16px}.umkm-profile-hero,.umkm-profile-card{padding:18px}.umkm-hero-top{flex-direction:column}.umkm-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.umkm-profile-tabs button{font-size:11px}.umkm-profile-tabs svg{width:15px;height:15px}}
+        @media(min-width:761px) and (max-width:900px){
+            .umkm-profile-page .receivable-brand{grid-template-columns:minmax(100px,125px) minmax(0,1fr) minmax(100px,125px);gap:8px;padding:10px 12px}
+            .umkm-profile-page .receivable-brand img{max-width:115px}
+            .umkm-profile-page .receivable-brand-title span{font-size:11px}
+            .umkm-profile-page .receivable-brand-title strong{font-size:15px}
+            .umkm-profile-page .receivable-status{display:inline-flex;font-size:9px}
+            .umkm-profile-page .receivable-info{grid-template-columns:minmax(0,1.15fr) minmax(250px,.85fr)}
+        }
+        @media(max-width:760px){
+            .umkm-profile-page{padding:12px;border-radius:16px}
+            .umkm-profile-hero,.umkm-profile-card{padding:18px}
+            .umkm-hero-top{flex-direction:column}
+            .umkm-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+            .umkm-profile-tabs button{font-size:11px}
+            .umkm-profile-tabs svg{width:15px;height:15px}
+            .umkm-profile-page .receivable-brand{grid-template-columns:95px minmax(0,1fr);gap:8px;padding:8px 10px}
+            .umkm-profile-page .receivable-brand img{max-width:88px}
+            .umkm-profile-page .receivable-brand-title span{font-size:10px}
+            .umkm-profile-page .receivable-brand-title strong{font-size:14px}
+            .umkm-profile-page .receivable-status{display:none}
+            .umkm-profile-page .receivable-info{grid-template-columns:1fr}
+            .umkm-profile-page .receivable-info-right{border-top:2px solid #111827;border-left:0}
+        }
         @media(max-width:540px){.umkm-profile-tabs button{gap:4px;flex-direction:column;min-height:53px;padding:6px 3px;font-size:9px}.umkm-profile-row,.umkm-address-row{grid-template-columns:1fr;gap:4px}.umkm-finance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.umkm-document-card{align-items:flex-start;flex-direction:column}.umkm-document-actions{width:100%;padding-left:50px}.umkm-document-actions a{flex:1}}
         @media(max-width:400px){.umkm-profile-grid{grid-template-columns:1fr}.umkm-hero-top h1{font-size:23px}}
+        @media print{
+            .umkm-profile-page{max-width:none;margin:0;padding:0;background:#fff}
+            .umkm-profile-page .umkm-profile-back,.umkm-profile-page .umkm-profile-hero,.umkm-profile-page #profile-panel,.umkm-profile-page #monitoring-panel,.umkm-profile-page .profile-print-hide,.umkm-profile-page .profile-receivable-title,.umkm-profile-page .profile-update-panel,.umkm-profile-page .profile-history-panel{display:none!important}
+            .umkm-profile-page #receivable-panel{display:block!important;margin:0;border:0;padding:0;box-shadow:none}
+            .umkm-profile-page .profile-card-print-area{display:block!important}
+            .umkm-profile-page .umkm-finance-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+            .umkm-profile-page .receivable-sheet{box-shadow:none}
+            .umkm-profile-page .receivable-table{min-width:0;font-size:9px}
+            .umkm-profile-page .receivable-table th,.umkm-profile-page .receivable-table td{padding:4px 5px;font-size:9px}
+        }
     </style>
 
-    <div class="pumk-page umkm-profile-page bg-slate-50/70 p-4 md:p-8" x-data="{ tab: @js(request()->query('tab') === 'monitoring' ? 'monitoring' : 'profil'), selectTab(tab) { this.tab = tab; const url = new URL(window.location.href); if (tab === 'monitoring') url.searchParams.set('tab', 'monitoring'); else url.searchParams.delete('tab'); window.history.replaceState({}, '', url); } }">
+    <div class="pumk-page umkm-profile-page bg-slate-50/70 p-4 md:p-8" x-data="{ tab: @js($initialTab), selectTab(tab) { this.tab = tab; const url = new URL(window.location.href); if (tab === 'monitoring' || tab === 'piutang') url.searchParams.set('tab', tab); else url.searchParams.delete('tab'); window.history.replaceState({}, '', url); } }">
         <a href="{{ route($binaanRoutePrefix.'.index') }}" class="umkm-profile-back">
             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6M9 12h11"/></svg>
             Kembali ke Daftar
@@ -215,7 +282,10 @@
                         </span>
                     </div>
                 </div>
-                <a href="{{ route($binaanRoutePrefix.'.edit', [$mitra, 'pinjaman' => $selectedLoan?->id, 'return_to_profile' => 1]) }}" class="pumk-primary-button">Edit Profil</a>
+                <div class="flex flex-wrap items-center gap-3">
+                    <a href="{{ route($binaanRoutePrefix.'.edit', [$mitra, 'pinjaman' => $selectedLoan?->id, 'return_to_profile' => 1]) }}" class="pumk-primary-button">Edit Profil</a>
+                    @include('pumk-admin.partials.partner-logos', ['showBri' => $briMode])
+                </div>
             </div>
             @unless($briMode)
                 <nav class="umkm-profile-tabs" role="tablist" aria-label="Navigasi profil UMKM Binaan">
@@ -295,7 +365,9 @@
                                 <div class="umkm-address-row"><span>Kab/Kota (Wilayah)</span><strong>{{ $profileValue($addressCard['address']['kabupaten']) }}</strong></div>
                                 <div class="umkm-address-row"><span>Provinsi</span><strong>{{ $profileValue($addressCard['address']['provinsi']) }}</strong></div>
                             </div>
-                            @php($mapUrl = $googleMapsUrl($addressCard['address']['share_lok']))
+                            @php
+                                $mapUrl = $googleMapsUrl($addressCard['address']['share_lok']);
+                            @endphp
                             @if($mapUrl)
                                 <a href="{{ $mapUrl }}" class="umkm-map-link" target="_blank" rel="noopener noreferrer">
                                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.2"/></svg>
@@ -406,72 +478,129 @@
 
         @unless($briMode)
         <section id="receivable-panel" class="umkm-profile-card" role="tabpanel" aria-labelledby="receivable-tab" x-show="tab === 'piutang'" x-cloak>
-            <div class="umkm-profile-heading">
+            <div class="umkm-profile-heading profile-receivable-title">
                 <span class="umkm-profile-icon"><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5h17v12h-17zM7 7.5V5h10v2.5M7 12h4m-4 3.5h7"/></svg></span>
-                <div><h2>Kartu Piutang &amp; Riwayat Pinjaman</h2><p>Rincian saldo dan riwayat pembayaran pinjaman mitra.</p></div>
+                <div><h2>Kartu Piutang &amp; Riwayat Pinjaman</h2><p>Kartu, pencatatan pembayaran, dan seluruh riwayat untuk pinjaman terpilih.</p></div>
             </div>
-            @if($selectedLoan)
-                <h3 class="umkm-profile-section-label">Ringkasan Pinjaman Terpilih · {{ $selectedLoan->spj_awal ?: 'SPJ belum diisi' }}</h3>
-                <div class="umkm-finance-grid">
-                    <div class="umkm-finance-card"><span>Nilai Pokok Pencairan</span><strong>{{ $rupiah($selectedLoan->pinjaman_pokok) }}</strong></div>
-                    <div class="umkm-finance-card"><span>Sisa Pinjaman Pokok</span><strong>{{ $rupiah($selectedLoan->sisa_pokok) }}</strong></div>
-                    <div class="umkm-finance-card"><span>Sisa Pinjaman Bunga</span><strong>{{ $rupiah($selectedLoan->sisa_bunga) }}</strong></div>
-                    <div class="umkm-finance-card"><span>Total Sisa Pinjaman</span><strong>{{ $rupiah($selectedLoan->total_sisa) }}</strong></div>
-                    <div class="umkm-finance-card"><span>Denda</span><strong>{{ $rupiah($selectedLoan->denda) }}</strong></div>
-                </div>
-                <div class="umkm-profile-grid mt-4">
-                    <div class="umkm-profile-item"><span>Nomor SPJ Awal</span><strong>{{ $profileValue($selectedLoan->spj_awal) }}</strong></div>
-                    <div class="umkm-profile-item"><span>Tanggal Pencairan</span><strong>{{ $formatDate($selectedLoan->tanggal_pencairan) }}</strong></div>
-                    <div class="umkm-profile-item"><span>Tahun Pencairan</span><strong>{{ $profileValue($selectedLoan->tahun_pencairan) }}</strong></div>
-                    <div class="umkm-profile-item"><span>Kolektibilitas</span><strong>{{ $collectibilityLabels[$selectedLoan->kolektibilitas] ?? 'Belum diisi' }}</strong></div>
-                    <div class="umkm-profile-item"><span>Status Pinjaman</span><strong>{{ $loanStatusLabels[$selectedLoan->status_pinjaman] ?? \Illuminate\Support\Str::headline((string) $selectedLoan->status) }}</strong></div>
-                </div>
-                <div class="mt-4 flex justify-end">
-                    <a href="{{ route($cardRoute, [$mitra, 'pinjaman' => $selectedLoan->id]) }}" class="pumk-primary-button">Buka Halaman Penuh Kartu Piutang</a>
-                </div>
 
-                @if($mitra->pinjaman->isNotEmpty())
-                    <h3 class="umkm-profile-section-label">Riwayat Pinjaman</h3>
-                    <div class="umkm-table-wrap">
-                        <table class="umkm-profile-table">
-                            <thead><tr><th>Nomor SPJ</th><th>Tanggal Pencairan</th><th>Pokok Pencairan</th><th>Total Sisa</th><th>Kolektibilitas</th><th>Status</th><th></th></tr></thead>
-                            <tbody>
-                                @foreach($mitra->pinjaman as $loan)
-                                    <tr>
-                                        <td>{{ $loan->spj_awal ?: 'Belum diisi' }}</td>
-                                        <td>{{ $formatDate($loan->tanggal_pencairan) }}</td>
-                                        <td>{{ $rupiah($loan->pinjaman_pokok) }}</td>
-                                        <td>{{ $rupiah($loan->total_sisa) }}</td>
-                                        <td>{{ $collectibilityLabels[$loan->kolektibilitas] ?? 'Belum dihitung' }}</td>
-                                        <td>{{ $loanStatusLabels[$loan->status_pinjaman] ?? \Illuminate\Support\Str::headline((string) $loan->status) }}</td>
-                                        <td><a href="{{ route($cardRoute, [$mitra, 'pinjaman' => $loan->id]) }}" class="pumk-table-action">Buka</a></td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
+            @if(session('success'))
+                <div class="pumk-alert success profile-print-hide" role="status">{{ session('success') }}</div>
+            @endif
+            @if($errors->any())
+                <div class="pumk-alert error profile-print-hide" role="alert">
+                    <strong>Periksa kembali isian:</strong>
+                    <ul style="margin:8px 0 0;padding-left:20px">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+                </div>
+            @endif
+
+            @if($mitra->pinjaman->isNotEmpty())
+                @if($mitra->pinjaman->count() > 1)
+                    <form method="GET" action="{{ route('pumk-admin.umkm-binaan.show', $mitra) }}" class="loan-selector profile-print-hide">
+                        <input type="hidden" name="tab" value="piutang">
+                        <label for="profile-selected-loan">Pilih nomor SPJ / pinjaman</label>
+                        <select id="profile-selected-loan" name="pinjaman" class="pumk-select" onchange="this.form.submit()">
+                            @foreach($mitra->pinjaman as $loan)
+                                <option value="{{ $loan->id }}" @selected($loan->id === $selectedLoan?->id)>
+                                    {{ $loan->spj_awal ?: 'SPJ belum diisi' }} — {{ $formatDate($loan->tanggal_pencairan) }} — {{ $loanStatusLabels[$loan->status_pinjaman] ?? \Illuminate\Support\Str::headline((string) $loan->status) }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <noscript><button type="submit" class="pumk-secondary-button">Tampilkan Kartu</button></noscript>
+                    </form>
                 @endif
 
-                <h3 class="umkm-profile-section-label">Riwayat Angsuran · {{ $selectedLoan->spj_awal ?: 'Pinjaman terpilih' }}</h3>
-                @if($selectedLoan->angsuran->isNotEmpty())
-                    <div class="umkm-table-wrap">
-                        <table class="umkm-profile-table">
-                            <thead><tr><th>Periode</th><th>Pokok</th><th>Bunga</th><th>Denda</th><th>Total</th></tr></thead>
-                            <tbody>
-                                @foreach($selectedLoan->angsuran as $payment)
-                                    <tr>
-                                        <td>{{ $payment->periode?->format('m/Y') ?? '—' }}</td>
-                                        <td>{{ $rupiah($payment->pokok) }}</td>
-                                        <td>{{ $rupiah($payment->bunga) }}</td>
-                                        <td>{{ $rupiah($payment->denda) }}</td>
-                                        <td>{{ $rupiah($payment->total) }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+                @if($selectedLoan && $kartu && $calculation)
+                    @php
+                        $cardStatus = $calculation['kolektibilitas'] ?? $selectedLoan->kolektibilitas;
+                        $cardRowsByMonth = collect($kartu['jadwal'])->keyBy(fn ($row) => $row['tanggal']->format('Y-m'));
+                    @endphp
+                    <div class="profile-card-print-area">
+                        <h3 class="umkm-profile-section-label profile-print-hide">Pinjaman terpilih · {{ $selectedLoan->spj_awal ?: 'SPJ belum diisi' }}</h3>
+                        <div class="umkm-finance-grid">
+                            <div class="umkm-finance-card"><span>Sisa Pokok</span><strong>{{ $rupiah($calculation['sisa_pokok']) }}</strong></div>
+                            <div class="umkm-finance-card"><span>Sisa Bunga</span><strong>{{ $rupiah($calculation['sisa_bunga']) }}</strong></div>
+                            <div class="umkm-finance-card"><span>Total Sisa</span><strong>{{ $rupiah($calculation['total_sisa']) }}</strong></div>
+                            <div class="umkm-finance-card"><span>Denda Tercatat</span><strong>{{ $rupiah($kartu['denda']) }}</strong></div>
+                        </div>
+                        <div class="umkm-profile-grid mt-4 profile-print-hide">
+                            <div class="umkm-profile-item"><span>Kolektibilitas</span><strong>{{ $collectibilityLabels[$cardStatus] ?? 'Belum dihitung' }}</strong></div>
+                            <div class="umkm-profile-item"><span>Status Pinjaman</span><strong>{{ $loanStatusLabels[$selectedLoan->status_pinjaman] ?? \Illuminate\Support\Str::headline((string) $selectedLoan->status) }}</strong></div>
+                        </div>
+                        @include('pumk-admin.mitra.partials.card.receivable-card')
                     </div>
+
+                    <div class="profile-card-actions profile-print-hide">
+                        <button type="button" class="pumk-primary-button" onclick="window.print()">Cetak Kartu Piutang</button>
+                        @if($loanIsActive)
+                            <button type="button" class="danger-button" data-open-paid-dialog>Tandai Pinjaman Lunas</button>
+                        @endif
+                    </div>
+
+                    @if($loanIsActive)
+                        @include('pumk-admin.mitra.partials.card.installment-form', [
+                            'installmentHeading' => 'Update Piutang',
+                            'returnToProfile' => true,
+                        ])
+                        @include('pumk-admin.mitra.partials.card.edit-installment-dialog')
+                        @include('pumk-admin.mitra.partials.card.settlement-dialog')
+                    @else
+                        <section class="pumk-card installment-panel profile-update-panel">
+                            <div class="installment-heading">
+                                <div><h2>Update Piutang</h2><p class="pumk-page-subtitle">Pinjaman berstatus {{ $loanStatusLabels[$selectedLoan->status_pinjaman] ?? \Illuminate\Support\Str::headline((string) $selectedLoan->status) }} dan tidak menerima angsuran baru.</p></div>
+                            </div>
+                        </section>
+                    @endif
+
+                    <section class="profile-history-panel" aria-labelledby="receivable-history-heading">
+                        <h3 id="receivable-history-heading" class="umkm-profile-section-label">Riwayat</h3>
+                        <h4 class="umkm-profile-section-label">Riwayat Pinjaman</h4>
+                        <div class="umkm-table-wrap">
+                            <table class="umkm-profile-table">
+                                <thead><tr><th>Nomor SPJ</th><th>Tanggal Pencairan</th><th>Pokok Pencairan</th><th>Total Sisa</th><th>Kolektibilitas</th><th>Status</th><th>Pilih / Lihat</th></tr></thead>
+                                <tbody>
+                                    @foreach($mitra->pinjaman as $loan)
+                                        <tr>
+                                            <td>{{ $loan->spj_awal ?: 'Belum diisi' }}</td>
+                                            <td>{{ $formatDate($loan->tanggal_pencairan) }}</td>
+                                            <td>{{ $rupiah($loan->pinjaman_pokok) }}</td>
+                                            <td>{{ $rupiah($loan->total_sisa) }}</td>
+                                            <td>{{ $collectibilityLabels[$loan->kolektibilitas] ?? 'Belum dihitung' }}</td>
+                                            <td>{{ $loanStatusLabels[$loan->status_pinjaman] ?? \Illuminate\Support\Str::headline((string) $loan->status) }}</td>
+                                            <td><a href="{{ route('pumk-admin.umkm-binaan.show', ['mitra' => $mitra, 'tab' => 'piutang', 'pinjaman' => $loan->id]) }}" class="pumk-table-action">{{ $loan->id === $selectedLoan->id ? 'Terpilih' : 'Pilih' }}</a></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <h4 class="umkm-profile-section-label">Riwayat Angsuran · {{ $selectedLoan->spj_awal ?: 'Pinjaman terpilih' }}</h4>
+                        @if($selectedLoan->angsuran->isNotEmpty())
+                            <div class="umkm-table-wrap">
+                                <table class="umkm-profile-table">
+                                    <thead><tr><th>Tanggal Bayar (Periode)</th><th>Angsuran Pokok</th><th>Angsuran Bunga</th><th>Denda</th><th>Total Bayar</th><th>Sisa Saldo setelah transaksi</th></tr></thead>
+                                    <tbody>
+                                        @foreach($selectedLoan->angsuran as $payment)
+                                            @php
+                                                $balanceRow = $cardRowsByMonth->get($payment->periode?->format('Y-m'));
+                                            @endphp
+                                            <tr>
+                                                <td>{{ $payment->periode?->translatedFormat('F Y') ?? '—' }}</td>
+                                                <td>{{ $rupiah($payment->pokok) }}</td>
+                                                <td>{{ $rupiah($payment->bunga) }}</td>
+                                                <td>{{ $rupiah($payment->denda) }}</td>
+                                                <td>{{ $rupiah($payment->total) }}</td>
+                                                <td>{{ $balanceRow ? $rupiah((float) $balanceRow['saldo_pokok'] + (float) $balanceRow['saldo_bunga']) : '—' }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @else
+                            <div class="umkm-profile-empty"><strong>Belum ada riwayat angsuran</strong><p>Transaksi angsuran yang tercatat akan tampil di bagian ini.</p></div>
+                        @endif
+                    </section>
                 @else
-                    <div class="umkm-profile-empty"><strong>Belum ada riwayat angsuran</strong><p>Transaksi angsuran yang tercatat akan tampil di bagian ini.</p></div>
+                    <div class="umkm-profile-empty"><strong>Belum ada data kartu piutang</strong><p>Data pinjaman akan tampil setelah ditambahkan melalui Edit Profil.</p></div>
                 @endif
             @else
                 <div class="umkm-profile-empty"><strong>Belum ada data kartu piutang</strong><p>Data pinjaman akan tampil setelah ditambahkan melalui Edit Profil.</p></div>
@@ -524,7 +653,9 @@
                     </thead>
                     <tbody>
                         @forelse($monitoringRecords as $record)
-                            @php($attachments = is_array($record->dokumentasi) ? $record->dokumentasi : [])
+                            @php
+                                $attachments = is_array($record->dokumentasi) ? $record->dokumentasi : [];
+                            @endphp
                             <tr>
                                 <td class="text-center">{{ $loop->iteration }}</td>
                                 <td class="text-center"><span class="rounded-full bg-blue-50 px-3 py-1 font-semibold text-blue-700">{{ $record->periode_tahun }}</span></td>
@@ -536,7 +667,9 @@
                                         <div class="flex flex-wrap gap-2">
                                             @foreach(array_slice($attachments, 0, 4) as $attachment)
                                                 @if(is_array($attachment) && filled($attachment['path'] ?? null))
-                                                    @php($documentUrl = route('pumk-admin.umkm-binaan.monitoring.document', [$mitra, $record, $loop->index]))
+                                                    @php
+                                                        $documentUrl = route('pumk-admin.umkm-binaan.monitoring.document', [$mitra, $record, $loop->index]);
+                                                    @endphp
                                                     <a href="{{ $documentUrl }}" target="_blank" rel="noopener noreferrer" title="{{ $attachment['name'] ?? 'Buka dokumentasi' }}" class="block h-16 w-16 overflow-hidden rounded-lg border border-slate-200 bg-slate-50 shadow-sm">
                                                         @if(str_starts_with((string) ($attachment['mime'] ?? ''), 'image/'))
                                                             <img src="{{ $documentUrl }}" alt="{{ $attachment['name'] ?? 'Dokumentasi kunjungan' }}" class="h-full w-full object-cover">
@@ -625,6 +758,9 @@
                 </form>
             </section>
         </section>
+        @endunless
+        @unless($briMode)
+            @include('pumk-admin.mitra.partials.card.scripts')
         @endunless
     </div>
 </x-layouts.pumk-admin>

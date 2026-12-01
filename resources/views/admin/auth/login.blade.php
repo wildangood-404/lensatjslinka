@@ -10,6 +10,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
+        [x-cloak] { display: none !important; }
         * { box-sizing: border-box; }
         html, body { margin: 0; min-height: 100%; font-family: Poppins, sans-serif; }
         .admin-login {
@@ -62,6 +63,25 @@
             background: #fff;
             font: 500 15px Poppins, sans-serif;
         }
+        .field-password { position: relative; }
+        .field-password input { padding-right: 52px; }
+        .field-password button {
+            position: absolute;
+            top: 50%;
+            right: 9px;
+            display: grid;
+            width: 36px;
+            height: 36px;
+            place-items: center;
+            transform: translateY(-50%);
+            border: 0;
+            border-radius: 50%;
+            background: transparent;
+            color: #475569;
+            cursor: pointer;
+        }
+        .field-password button:hover { color: #111827; }
+        .field-password svg { width: 20px; height: 20px; }
         .field input:focus {
             border-color: #111;
             box-shadow: 0 0 0 3px rgba(255, 255, 255, .55);
@@ -108,7 +128,20 @@
                 </div>
                 <div class="field">
                     <label for="password">Password</label>
-                    <input id="password" type="password" name="password" required autocomplete="current-password">
+                    <div class="field-password" x-data="{ showPassword: false }">
+                        <input id="password" type="password" :type="showPassword ? 'text' : 'password'" name="password" required autocomplete="current-password">
+                        <button
+                            type="button"
+                            data-password-toggle
+                            @click="showPassword = !showPassword"
+                            :aria-label="showPassword ? 'Sembunyikan password' : 'Lihat password'"
+                            :title="showPassword ? 'Sembunyikan password' : 'Lihat password'"
+                            :aria-pressed="showPassword"
+                        >
+                            <svg x-cloak x-show="!showPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.75"/></svg>
+                            <svg x-cloak x-show="showPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.9 10.9 0 0 1 12 5c6 0 9.5 7 9.5 7a16 16 0 0 1-3.2 4.1M6.6 6.6C4.4 8.1 2.9 10.1 2 12c0 0 3.5 7 10 7 1 0 2-.2 2.9-.6"/></svg>
+                        </button>
+                    </div>
                 </div>
                 @error('username')
                     <p class="login-error">{{ $message }}</p>

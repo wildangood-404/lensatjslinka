@@ -71,11 +71,11 @@ class PumkBriDummySeederTest extends TestCase
     {
         $this->seed(PumkBriDummySeeder::class);
         $this->actingAs(User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_admin' => true,
             'is_active' => true,
             'must_change_password' => false,
-        ]), 'pumk');
+        ]), 'admin');
 
         $mitra = PumkMitra::query()->where('nama_mitra', 'CV Sumber Rejeki Pangan')->firstOrFail();
         $this->get(route('pumk-admin.umkm-binaan-bri.show', $mitra))

@@ -27,7 +27,9 @@ class UnifiedLoginTest extends TestCase
 
     public function test_login_entry_points_open_the_homepage_modal(): void
     {
-        $this->get('/')->assertOk()->assertSee('Login');
+        $this->get('/')->assertOk()
+            ->assertSee('Ajukan Proposal Kegiatan / Program')
+            ->assertDontSee('Login</button>', false);
         $this->get(route('login'))->assertRedirect(route('entry', ['login' => 1]));
 
         foreach (['admin.login', 'superadmin.login', 'pumk-admin.login'] as $route) {
@@ -40,7 +42,6 @@ class UnifiedLoginTest extends TestCase
         foreach ([
             ['admin', 'admin.home', 'admin'],
             ['super_admin', 'superadmin.home', 'superadmin'],
-            ['pumk_admin', 'pumk-admin.home', 'pumk'],
         ] as [$role, $dashboard, $guard]) {
             $account = $this->account($role, 'single-'.$role);
             $this->post(route('login.store'), [
@@ -56,7 +57,7 @@ class UnifiedLoginTest extends TestCase
             $this->get(route($dashboard))->assertOk()
                 ->assertSee('News &amp; Kegiatan TJSL', false)
                 ->assertSee('Grafik &amp; Capaian', false);
-            $this->get('/')->assertOk()->assertSee('Login');
+            $this->get('/')->assertOk()->assertSee('Ajukan Proposal Kegiatan / Program');
             $this->get(route('login'))->assertRedirect(route($dashboard));
 
             $this->post(route('public.logout'))->assertRedirect(route('login'));
@@ -77,9 +78,22 @@ class UnifiedLoginTest extends TestCase
 
         $this->assertAuthenticatedAs($account, 'web');
         $this->assertAuthenticatedAs($account, 'admin');
-        $this->assertGuest('pumk');
         $this->assertGuest('superadmin');
         $this->get(route('superadmin.home'))->assertForbidden();
+    }
+
+    public function test_admin_account_can_open_legacy_pumk_routes_without_a_separate_pumk_guard(): void
+    {
+        $account = $this->account('admin', 'admin-pumk-routes');
+        $this->post(route('login.store'), [
+            'username' => $account->username,
+            'password' => 'ExamplePassword2026',
+        ])->assertRedirect(route('admin.home'));
+
+        $this->get(route('pumk-admin.home'))->assertOk();
+        $this->get(route('pumk-admin.mitra.index'))->assertOk();
+        $this->assertAuthenticatedAs($account, 'admin');
+        $this->assertNull(config('auth.guards.pumk'));
     }
 
     public function test_invalid_inactive_and_unmapped_accounts_cannot_keep_a_privileged_session(): void
@@ -93,9 +107,8 @@ class UnifiedLoginTest extends TestCase
                 'password' => 'ExamplePassword2026',
             ])->assertSessionHasErrors('username');
             $this->assertGuest('web');
-            $this->assertGuest('admin');
             $this->assertGuest('superadmin');
-            $this->assertGuest('pumk');
+            $this->assertGuest('admin');
         }
 
         $this->post(route('login.store'), [
@@ -125,28 +138,28 @@ class UnifiedLoginTest extends TestCase
 
     public function test_password_rotation_blocks_monitoring_until_password_is_changed(): void
     {
-        $account = $this->account('pumk_admin', 'temporary-unified', ['must_change_password' => true]);
+        $account = $this->account('admin', 'temporary-unified', ['must_change_password' => true]);
         $this->post(route('login.store'), [
             'username' => $account->username,
             'password' => 'ExamplePassword2026',
-        ])->assertRedirect(route('pumk-admin.profile'));
+        ])->assertRedirect(route('admin.profile'));
 
-        $this->get(route('home'))->assertRedirect(route('pumk-admin.profile'));
-        $this->get(route('pumk-admin.home'))->assertRedirect(route('pumk-admin.profile'));
-        $this->get(route('public.profile'))->assertRedirect(route('pumk-admin.profile'));
+        $this->get(route('home'))->assertRedirect(route('admin.profile'));
+        $this->get(route('pumk-admin.home'))->assertRedirect(route('admin.profile'));
+        $this->get(route('public.profile'))->assertRedirect(route('admin.profile'));
         $this->put(route('public.password.update'), [
             'current_password' => 'ExamplePassword2026',
             'password' => 'ExamplePassword2026',
             'password_confirmation' => 'ExamplePassword2026',
-        ])->assertRedirect(route('pumk-admin.profile'));
+        ])->assertRedirect(route('admin.profile'));
         $this->assertTrue($account->fresh()->must_change_password);
-        $this->get(route('pumk-admin.profile'))->assertOk();
+        $this->get(route('admin.profile'))->assertOk();
 
-        $this->put(route('pumk-admin.password.update'), [
+        $this->put(route('admin.password.update'), [
             'current_password' => 'ExamplePassword2026',
             'password' => 'ReplacementPassword2026',
             'password_confirmation' => 'ReplacementPassword2026',
-        ])->assertRedirect(route('pumk-admin.profile'));
+        ])->assertRedirect(route('admin.profile'));
 
         $this->assertFalse($account->fresh()->must_change_password);
         $this->get(route('home'))->assertOk();
@@ -179,7 +192,7 @@ class UnifiedLoginTest extends TestCase
 
         foreach ([
             ['super_admin', 'superadmin.logout'],
-            ['pumk_admin', 'pumk-admin.logout'],
+            ['admin', 'pumk-admin.logout'],
         ] as [$role, $logout]) {
             $account = $this->account($role, 'logout-'.$role);
             $this->post(route('login.store'), [
@@ -208,7 +221,7 @@ class UnifiedLoginTest extends TestCase
             'username' => $account->username,
             'password' => 'ExamplePassword2026',
         ]);
-        $account->update(['role' => 'pumk_admin']);
+        $account->update(['role' => 'user']);
         $this->get(route('admin.home'))->assertRedirect(route('login'));
         $this->assertGuest('web');
 
@@ -278,7 +291,7 @@ class UnifiedLoginTest extends TestCase
         $this->get(route('home'))->assertRedirect(route('login'));
     }
 
-    public function test_cross_role_mutation_and_pumk_upload_are_forbidden(): void
+    public function test_admin_can_access_pumk_and_super_admin_user_management_remains_forbidden(): void
     {
         $admin = $this->account('admin', 'regular-admin');
         $this->post(route('login.store'), [
@@ -286,9 +299,9 @@ class UnifiedLoginTest extends TestCase
             'password' => 'ExamplePassword2026',
         ]);
 
-        $this->post(route('pumk-admin.monitoring.upload.store'), [])->assertForbidden();
-        $this->post(route('pumk-admin.mitra.store'), [])->assertForbidden();
-        $this->post(route('superadmin.users.store'), [])->assertForbidden();
+        $this->get(route('pumk-admin.monitoring.upload'))->assertOk();
+        $this->get(route('pumk-admin.mitra.create'))->assertOk();
+        $this->get(route('superadmin.users.create'))->assertForbidden();
         $this->assertAuthenticatedAs($admin, 'web');
     }
 

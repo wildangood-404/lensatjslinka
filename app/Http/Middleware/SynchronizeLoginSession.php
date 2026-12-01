@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SynchronizeLoginSession
 {
-    private const PANEL_GUARDS = ['admin', 'superadmin', 'pumk'];
+    private const PANEL_GUARDS = ['admin', 'superadmin'];
 
     public function __construct(private readonly LoginDestination $destination) {}
 

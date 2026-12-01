@@ -13,5 +13,6 @@
                 @if($loanIsActive)
                     <button type="button" class="danger-button" data-open-paid-dialog>Tandai Lunas</button>
                 @endif
+                @include('pumk-admin.partials.partner-logos', ['showBri' => request()->routeIs('pumk-admin.umkm-binaan-bri.*')])
             </div>
         </div>

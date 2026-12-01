@@ -17,10 +17,12 @@ class PumkBriRealisasiTest extends TestCase
 
     public function test_bri_sidebar_orders_the_new_page_above_report_and_list(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $this->get(route('pumk-admin.umkm-binaan-bri.pumk-bri.index'))
             ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertSee('images/logo/Logo BRI.png')
             ->assertSeeInOrder([
                 'PUMK BRI',
                 'Report Outstanding',
@@ -36,13 +38,16 @@ class PumkBriRealisasiTest extends TestCase
             ->assertDontSee('(Rp.)')
             ->assertDontSee('pumk-bri-panels', false);
 
-        $this->get(route('pumk-admin.bri-planning.index'))->assertOk();
+        $this->get(route('pumk-admin.bri-planning.index'))
+            ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertSee('images/logo/Logo BRI.png');
     }
 
     public function test_period_upserts_and_accepts_multiple_realizations_with_optional_documents(): void
     {
         Storage::fake('local');
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $this->post(route('pumk-admin.umkm-binaan-bri.pumk-bri.period.store'), [
             'periode_tahun' => 2025,
@@ -103,7 +108,7 @@ class PumkBriRealisasiTest extends TestCase
 
     public function test_zero_rka_shows_zero_percentage_without_division_by_zero(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $this->post(route('pumk-admin.umkm-binaan-bri.pumk-bri.period.store'), [
             'periode_tahun' => 2027,
@@ -120,7 +125,7 @@ class PumkBriRealisasiTest extends TestCase
 
     public function test_validation_errors_reopen_the_matching_update_modal(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $invalidForms = [
             ['pumk-admin.umkm-binaan-bri.pumk-bri.period.store', 'period'],
@@ -142,7 +147,7 @@ class PumkBriRealisasiTest extends TestCase
     private function pumkAdmin(): User
     {
         return User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_admin' => true,
             'is_active' => true,
             'must_change_password' => false,

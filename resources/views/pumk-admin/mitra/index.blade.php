@@ -6,6 +6,7 @@
         $binaanLabel = $briMode ? 'UMKM Binaan Via BRI' : 'UMKM Binaan';
         $binaanRoutePrefix = $briMode ? 'pumk-admin.umkm-binaan-bri' : 'pumk-admin.umkm-binaan';
         $createRoute = $briMode ? 'pumk-admin.umkm-binaan-bri.create' : 'pumk-admin.mitra.create';
+        $createButtonLabel = $briMode ? '+ Tambah UMKM Binaan Via BRI' : '+ Tambah Mitra Binaan';
         $editRoute = $briMode ? 'pumk-admin.umkm-binaan-bri.edit' : 'pumk-admin.mitra.edit';
         $selectedCollectibility = (string) $selectedCollectibility;
         $statusFilter = $statusFilter ?? 'aktif';
@@ -40,7 +41,8 @@
                 <p class="pumk-page-subtitle">Cari dan pantau kartu piutang PUMK tanpa menampilkan data identitas sensitif.</p>
             </div>
             <div class="pumk-page-header-actions">
-                <a href="{{ route($createRoute) }}" class="pumk-primary-button">+ Tambah {{ $binaanLabel }}</a>
+                <a href="{{ route($createRoute) }}" class="pumk-primary-button">{{ $createButtonLabel }}</a>
+                @include('pumk-admin.partials.partner-logos', ['showBri' => false])
             </div>
         </div>
 

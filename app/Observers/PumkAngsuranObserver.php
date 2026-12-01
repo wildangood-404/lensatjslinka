@@ -61,7 +61,7 @@ class PumkAngsuranObserver
             // Initial cache population is not a new business classification event.
             if ($before !== null && $before !== $loan->kolektibilitas) {
                 app(PumkClassificationService::class)->record(null, $loan, 'kolektibilitas', $loan->kolektibilitas,
-                    CarbonImmutable::now('Asia/Jakarta'), 'estimate', (string) Str::uuid(), auth('pumk')->id());
+                    CarbonImmutable::now('Asia/Jakarta'), 'estimate', (string) Str::uuid(), auth('admin')->id());
             }
         }
     }

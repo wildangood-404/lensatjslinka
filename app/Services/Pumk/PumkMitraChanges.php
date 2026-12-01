@@ -49,13 +49,13 @@ class PumkMitraChanges
                 $mitra = PumkMitra::create($this->input->mitraPayload($data) + [
                     'kategori_binaan' => $sourceCategory,
                     'source_key' => hash('sha256', 'manual-mitra|'.Str::uuid()),
-                    'created_by' => auth('pumk')->id(),
+                    'created_by' => auth('admin')->id(),
                     'is_active' => true,
                 ]);
 
                 $pinjaman = $mitra->pinjaman()->create($this->input->pinjamanPayload($data) + [
                     'source_key' => hash('sha256', 'manual-pinjaman|'.Str::uuid()),
-                    'created_by' => auth('pumk')->id(),
+                    'created_by' => auth('admin')->id(),
                     'status' => PumkPinjaman::STATUS_AKTIF,
                     'is_active' => true,
                 ]);
@@ -66,13 +66,13 @@ class PumkMitraChanges
                         $mitra->id,
                         $pinjaman->id,
                         'Ditandai lunas saat input UMKM binaan.',
-                        (int) auth('pumk')->id(),
+                        (int) auth('admin')->id(),
                     );
                 }
                 $effective = CarbonImmutable::now('Asia/Jakarta');
-                $classifications->record($mitra, null, 'sektor', $mitra->sektor_sumber, $effective, 'admin', (string) Str::uuid(), auth('pumk')->id());
-                $classifications->record($mitra, null, 'wilayah', $mitra->wilayah_sumber, $effective, 'admin', (string) Str::uuid(), auth('pumk')->id());
-                $classifications->record(null, $pinjaman, 'kolektibilitas', $pinjaman->kolektibilitas, $effective, 'estimate', (string) Str::uuid(), auth('pumk')->id());
+                $classifications->record($mitra, null, 'sektor', $mitra->sektor_sumber, $effective, 'admin', (string) Str::uuid(), auth('admin')->id());
+                $classifications->record($mitra, null, 'wilayah', $mitra->wilayah_sumber, $effective, 'admin', (string) Str::uuid(), auth('admin')->id());
+                $classifications->record(null, $pinjaman, 'kolektibilitas', $pinjaman->kolektibilitas, $effective, 'estimate', (string) Str::uuid(), auth('admin')->id());
                 $this->storeContractDocuments($request, $pinjaman, $documents);
                 $this->storeProfileDocuments($request, $mitra, $activity, $newFilePaths);
                 $activity->record('create_loan', 'pumk_internal', 'Menambahkan Mitra dan pinjaman baru.', $pinjaman);
@@ -186,19 +186,19 @@ class PumkMitraChanges
                             $lockedMitra->id,
                             $pinjaman->id,
                             'Ditandai lunas saat pembaruan data UMKM binaan.',
-                            (int) auth('pumk')->id(),
+                            (int) auth('admin')->id(),
                         );
                     }
                 }
                 $effective = CarbonImmutable::now('Asia/Jakarta');
                 if ($sectorChanged) {
-                    $classifications->record($lockedMitra, null, 'sektor', $lockedMitra->sektor_sumber, $effective, 'admin', (string) Str::uuid(), auth('pumk')->id());
+                    $classifications->record($lockedMitra, null, 'sektor', $lockedMitra->sektor_sumber, $effective, 'admin', (string) Str::uuid(), auth('admin')->id());
                 }
                 if ($regionChanged) {
-                    $classifications->record($lockedMitra, null, 'wilayah', $lockedMitra->wilayah_label, $effective, 'admin', (string) Str::uuid(), auth('pumk')->id());
+                    $classifications->record($lockedMitra, null, 'wilayah', $lockedMitra->wilayah_label, $effective, 'admin', (string) Str::uuid(), auth('admin')->id());
                 }
                 if (! $archiveEdit && $qualityBefore !== $pinjaman->fresh()->kolektibilitas) {
-                    $classifications->record(null, $pinjaman, 'kolektibilitas', $pinjaman->fresh()->kolektibilitas, $effective, 'estimate', (string) Str::uuid(), auth('pumk')->id());
+                    $classifications->record(null, $pinjaman, 'kolektibilitas', $pinjaman->fresh()->kolektibilitas, $effective, 'estimate', (string) Str::uuid(), auth('admin')->id());
                 }
                 $this->storeContractDocuments($request, $pinjaman, $documents);
                 $this->storeProfileDocuments($request, $lockedMitra, $activity, $newFilePaths);
@@ -270,7 +270,7 @@ class PumkMitraChanges
                 'nama_file_asli' => mb_substr($file->getClientOriginalName(), 0, 255),
                 'mime_type' => (string) ($file->getMimeType() ?: 'application/octet-stream'),
                 'file_size' => (int) $file->getSize(),
-                'uploaded_by' => auth('pumk')->id(),
+                'uploaded_by' => auth('admin')->id(),
                 'uploaded_at' => now(),
             ]);
             $activity->record(

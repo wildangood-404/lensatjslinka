@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
 
 class AdminAuthenticationTest extends TestCase
@@ -24,6 +25,25 @@ class AdminAuthenticationTest extends TestCase
     public function test_guest_is_redirected_to_shared_login(): void
     {
         $this->get('/admin')->assertRedirect(route('login'));
+    }
+
+    public function test_all_login_templates_render_alpine_password_visibility_controls(): void
+    {
+        foreach (['pages.login', 'admin.auth.login', 'superadmin.auth.login'] as $template) {
+            $html = view($template)->with('errors', new ViewErrorBag)->render();
+
+            $this->assertStringContainsString('x-data="{ showPassword: false }"', $html);
+            $this->assertStringContainsString(':type="showPassword ? \'text\' : \'password\'"', $html);
+            $this->assertStringContainsString('x-show="!showPassword"', $html);
+            $this->assertStringContainsString('x-show="showPassword"', $html);
+            $this->assertStringContainsString('data-password-toggle', $html);
+        }
+
+        $this->get(route('entry'))
+            ->assertOk()
+            ->assertSee('x-data="{ showPassword: false }"', false)
+            ->assertSee('x-show="showPassword"', false)
+            ->assertSee('data-password-toggle', false);
     }
 
     public function test_admin_with_temporary_password_must_change_it_before_opening_dashboard(): void

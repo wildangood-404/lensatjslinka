@@ -10,14 +10,9 @@ class MonitoringUploadAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_only_pumk_admin_can_open_exact_monitoring_upload_url(): void
+    public function test_admin_tjsl_can_open_monitoring_upload_url(): void
     {
-        $pumkAdmin = User::factory()->create([
-            'role' => 'pumk_admin',
-            'is_active' => true,
-            'must_change_password' => false,
-        ]);
-        $adminTjsl = User::factory()->create([
+        $admin = User::factory()->create([
             'role' => 'admin',
             'is_active' => true,
             'must_change_password' => false,
@@ -26,11 +21,7 @@ class MonitoringUploadAccessTest extends TestCase
         $this->get('/admin/monitoring/upload')
             ->assertRedirect(route('login'));
 
-        $this->actingAs($adminTjsl, 'admin')
-            ->get('/admin/monitoring/upload')
-            ->assertForbidden();
-
-        $this->actingAs($pumkAdmin, 'pumk')
+        $this->actingAs($admin, 'admin')
             ->get('/admin/monitoring/upload')
             ->assertOk()
             ->assertSee('Upload Data Monitoring')
@@ -38,15 +29,15 @@ class MonitoringUploadAccessTest extends TestCase
             ->assertDontSee('Nama sheet dan header yang diterima');
     }
 
-    public function test_wrong_role_cannot_open_pumk_upload(): void
+    public function test_super_admin_cannot_open_admin_tjsl_monitoring_upload(): void
     {
-        $adminTjsl = User::factory()->create([
-            'role' => 'admin',
+        $superAdmin = User::factory()->create([
+            'role' => 'super_admin',
             'is_active' => true,
             'must_change_password' => false,
         ]);
 
-        $this->actingAs($adminTjsl, 'web')
+        $this->actingAs($superAdmin, 'web')
             ->get('/admin/monitoring/upload')
             ->assertForbidden();
     }

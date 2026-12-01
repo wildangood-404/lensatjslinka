@@ -5,13 +5,20 @@
                         <span>Program</span>
                         <strong>Kemitraan dan Bina Lingkungan</strong>
                     </div>
-                    <span class="pumk-badge receivable-status {{ $status ?: 'belum' }}">{{ $statusLabels[$status] ?? 'Belum dihitung' }}</span>
+                    <div class="receivable-brand-right">
+                        @if($sourceCategory === 'bri')
+                            <img src="{{ asset('images/logo/Logo BRI.png') }}" alt="BRI" class="receivable-print-logo">
+                        @endif
+                        <span class="pumk-badge receivable-status {{ $status ?: 'belum' }}">{{ $statusLabels[$status] ?? 'Belum dihitung' }}</span>
+                    </div>
                 </header>
 
                 <div class="receivable-info">
                     <div class="receivable-info-left">
                         <div class="receivable-info-row"><span>Nama Perusahaan</span><span>:</span><strong>{{ $mitra->nama_mitra }}</strong></div>
                         <div class="receivable-info-row"><span>Pemilik</span><span>:</span><strong>{{ $mitra->nama_pemilik ?: '-' }}</strong></div>
+                        <div class="receivable-info-row"><span>Nomor SPJ</span><span>:</span><strong>{{ $pinjaman->spj_awal ?: '-' }}</strong></div>
+                        <div class="receivable-info-row"><span>Tanggal Pencairan</span><span>:</span><strong>{{ $pinjaman->tanggal_pencairan?->format('d-m-Y') ?? '-' }}</strong></div>
                         <div class="receivable-info-row"><span>Angsuran Pertama</span><span>:</span><strong>{{ $pinjaman->mulai_angsuran?->translatedFormat('F Y') ?? '-' }}</strong></div>
                         <div class="receivable-info-row"><span>Jatuh Tempo</span><span>:</span><strong>{{ $pinjaman->selesai_angsuran?->translatedFormat('F Y') ?? '-' }}{{ $kartu['tenor'] ? ' ('.$kartu['tenor'].'x)' : '' }}</strong></div>
                         <div class="receivable-info-row"><span>Jumlah Pinjaman</span><span>:</span><strong>{{ $rupiah($pinjaman->pinjaman_pokok) }}</strong></div>
@@ -36,6 +43,16 @@
 
                 <div class="receivable-table-wrap">
                     <table class="receivable-table">
+                        <colgroup>
+                            <col class="receivable-col-number">
+                            <col class="receivable-col-date">
+                            <col class="receivable-col-proof">
+                            <col class="receivable-col-amount">
+                            <col class="receivable-col-amount">
+                            <col class="receivable-col-amount">
+                            <col class="receivable-col-amount">
+                            <col class="receivable-col-amount">
+                        </colgroup>
                         <thead>
                             <tr>
                                 <th rowspan="2">No</th>

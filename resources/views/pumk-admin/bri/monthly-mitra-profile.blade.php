@@ -37,6 +37,7 @@
             </div>
             <div class="pumk-page-header-actions">
                 <a href="{{ route('pumk-admin.umkm-binaan-bri.index', ['bulan' => $selectedMonth, 'tahun' => $selectedYear]) }}" class="pumk-secondary-button">Kembali ke daftar</a>
+                @include('pumk-admin.partials.partner-logos', ['showBri' => true])
             </div>
         </div>
 

@@ -16,9 +16,9 @@ class PumkBriPlanningTest extends TestCase
     public function test_pumk_admin_can_upsert_rka_and_distinguish_zero_from_missing_month(): void
     {
         $admin = User::factory()->create([
-            'role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
+            'role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
         ]);
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
 
         $this->post(route('pumk-admin.bri-planning.year.store'), [
             'tahun_baru' => 2026,
@@ -48,11 +48,11 @@ class PumkBriPlanningTest extends TestCase
     public function test_monthly_record_can_be_returned_to_not_entered_state(): void
     {
         $admin = User::factory()->create([
-            'role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
+            'role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
         ]);
         $entry = PumkBriPenyaluranBulanan::create(['tahun' => 2026, 'bulan' => 1, 'nominal_penyaluran' => 10]);
 
-        $this->actingAs($admin, 'pumk')
+        $this->actingAs($admin, 'admin')
             ->delete(route('pumk-admin.bri-planning.monthly.destroy', $entry))
             ->assertRedirect(route('pumk-admin.bri-planning.index', ['tahun' => 2026]));
 
@@ -62,9 +62,9 @@ class PumkBriPlanningTest extends TestCase
     public function test_invalid_or_unregistered_year_cannot_bypass_add_year_flow(): void
     {
         $admin = User::factory()->create([
-            'role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
+            'role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
         ]);
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
 
         $this->post(route('pumk-admin.bri-planning.year.store'), ['tahun_baru' => 2025])
             ->assertSessionHasErrors('tahun_baru');
@@ -80,9 +80,9 @@ class PumkBriPlanningTest extends TestCase
     public function test_admin_can_add_future_year_before_snapshot_and_years_remain_isolated(): void
     {
         $admin = User::factory()->create([
-            'role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
+            'role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
         ]);
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
 
         $this->post(route('pumk-admin.bri-planning.year.store'), ['tahun_baru' => 2026])->assertRedirect();
         $this->post(route('pumk-admin.bri-planning.rka.store'), ['tahun' => 2026, 'nominal_rka' => '100.000.000'])->assertRedirect();

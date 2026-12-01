@@ -14,11 +14,11 @@ class PumkBriAnnualFundSummaryTest extends TestCase
     public function test_annual_fund_summary_is_upserted_and_calculates_remaining_funds(): void
     {
         $this->actingAs(User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_admin' => true,
             'is_active' => true,
             'must_change_password' => false,
-        ]), 'pumk');
+        ]), 'admin');
 
         $route = 'pumk-admin.umkm-binaan-bri.pumk-bri.annual-fund.store';
         $this->post(route($route), [

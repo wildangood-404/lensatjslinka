@@ -37,11 +37,11 @@
         .admin-greeting{display:inline-block;border:1px solid #0f172a;border-radius:999px;padding:6px 16px;font-size:14px;color:#0f172a;white-space:nowrap}
         .admin-sidebar{position:fixed;top:64px;left:0;bottom:0;z-index:40;width:256px;overflow-y:auto;background:#fff;border-right:1px solid #e5e7eb}
         .admin-sidebar nav{padding:16px}.admin-sidebar a,.admin-sidebar summary{box-sizing:border-box;text-decoration:none;color:#0f172a}.admin-sidebar svg{display:block;width:24px;height:24px;flex:none}
-        .admin-sidebar button[data-sidebar-toggle]{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;font:inherit;text-align:left;cursor:pointer}.admin-sidebar button[data-sidebar-toggle]>span:first-child{display:flex;align-items:center;gap:8px}.admin-sidebar #program-menu{padding-left:32px}.admin-sidebar #program-menu a{display:block;padding:8px 12px}.admin-sidebar .hidden{display:none}
+        .admin-sidebar button[data-sidebar-toggle]{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;background:transparent;font:inherit;text-align:left;cursor:pointer}        .admin-sidebar button[data-sidebar-toggle]>span:first-child{display:flex;align-items:center;gap:8px}.admin-sidebar #program-menu,.admin-sidebar #pumk-internal-menu,.admin-sidebar #pumk-bri-menu{padding-left:32px}.admin-sidebar #program-menu a,.admin-sidebar #pumk-internal-menu a,.admin-sidebar #pumk-bri-menu a{display:block;padding:8px 12px}.admin-sidebar .hidden{display:none}
         .admin-main{min-height:100vh;margin-left:256px;padding:96px 32px 32px}
         .admin-mobile-toggle,.admin-overlay{display:none}.collapsed-nav-icon{display:none}
         .admin-shell,.admin-sidebar,.admin-main{transition:width .2s,margin-left .2s}.sidebar-collapsed .admin-sidebar{width:74px}.sidebar-collapsed .admin-main{margin-left:74px}        .sidebar-collapsed .admin-sidebar nav{padding:16px 7px}.sidebar-collapsed .admin-title-text,.sidebar-collapsed .nav-label{display:none!important}.sidebar-collapsed .sidebar-title{height:42px;margin-bottom:7px;justify-content:center}.sidebar-collapsed .sidebar-title button{display:grid;width:58px;height:42px;place-items:center}.sidebar-collapsed .sidebar-title svg{width:30px;height:30px;stroke-width:1.8}.sidebar-collapsed .admin-sidebar button[data-sidebar-toggle]{display:grid!important;width:58px;height:52px;margin:0 auto 1px;place-items:center;padding:0!important;border-radius:0}.sidebar-collapsed .admin-sidebar button[data-sidebar-toggle]>span:first-child{display:grid;place-items:center}.sidebar-collapsed .admin-sidebar button[data-sidebar-toggle] [data-chevron]{display:none}.sidebar-collapsed .admin-sidebar button[data-sidebar-toggle] .text-xl{display:block;width:31px;height:31px;font-size:0;background-position:center;background-repeat:no-repeat;background-size:31px}.sidebar-collapsed .admin-sidebar nav>div:nth-of-type(2) .text-xl{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 5.25h4.75A2.75 2.75 0 0 1 12 8v11a2.75 2.75 0 0 0-2.75-2.75H4.5v-11Zm15 0h-4.75A2.75 2.75 0 0 0 12 8v11a2.75 2.75 0 0 1 2.75-2.75h4.75v-11Z'/%3E%3Cpath d='M7 8h2M7 11h2M15 8h2M15 11h2'/%3E%3C/svg%3E")}.sidebar-collapsed .admin-sidebar nav>div:nth-of-type(3) .text-xl{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 7 8-4 8 4-8 4-8-4Zm0 0v10l8 4 8-4V7m-8 4v10'/%3E%3C/svg%3E")}.sidebar-collapsed #program-menu{display:block!important;padding-left:0}.sidebar-collapsed .admin-sidebar a{display:grid!important;width:58px;height:52px;margin:0 auto 1px;place-items:center;padding:0!important;border-radius:0;font-size:0}.sidebar-collapsed .admin-sidebar a>svg{display:none}.sidebar-collapsed .admin-sidebar a>.collapsed-nav-icon{display:block;width:31px;height:31px;stroke:#050505;stroke-width:1.8}.sidebar-collapsed .admin-sidebar .home-link>svg{display:block;width:31px;height:31px;stroke-width:1.8}.sidebar-collapsed .admin-sidebar a.is-active{background:#eeeeee}.sidebar-collapsed .logout-form{display:none}
-        .sidebar-collapsed #teras-menu{display:block!important;padding-left:0}
+        .sidebar-collapsed #teras-menu,.sidebar-collapsed #pumk-internal-menu,.sidebar-collapsed #pumk-bri-menu{display:block!important;padding-left:0}
         @media(max-width:1023px){.admin-sidebar{transform:translateX(-100%);transition:transform .2s}.admin-sidebar:not(.-translate-x-full){transform:translateX(0)}.admin-main{margin-left:0;padding:96px 20px 32px}.admin-mobile-toggle{display:block;position:fixed;top:76px;left:16px;z-index:45;background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:8px}.admin-overlay:not(.hidden){display:block;position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.3)}}
         .sidebar-collapsed .admin-sidebar button[data-sidebar-toggle]{background:#eeeeee}
         .sidebar-collapsed #program-menu a:nth-child(1) .collapsed-nav-icon{stroke:transparent;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3.75h12v16.5H6zM9 3.75v6l3-2 3 2v-6M8.5 17h7'/%3E%3C/svg%3E") center/31px no-repeat}
@@ -85,7 +85,7 @@
             <a href="{{ route('admin.home') }}" data-icon="⌂" class="home-link flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-gray-100 {{ request()->routeIs('admin.home')?'is-active':'' }}"><svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="m3 11 9-8 9 8v10h-6v-6H9v6H3Z"/></svg><span class="nav-label">Home</span></a>
             <div>
                 <button type="button" data-sidebar-toggle="program-menu" class="flex w-full items-center justify-between rounded-lg px-3 py-2 hover:bg-gray-100">
-                    <span class="flex items-center gap-2"><span class="text-xl">▥</span><span class="nav-label">Overview Program TJSL</span></span>
+                    <span class="flex items-center gap-2"><span class="text-xl">▥</span><span class="nav-label">Program TJSL</span></span>
                     <span data-chevron>⌄</span>
                 </button>
                 <div id="program-menu" class="space-y-1 pl-8 {{ request()->routeIs('admin.programs.*') ? '' : 'hidden' }}">
@@ -93,6 +93,26 @@
                     <a href="{{ route('admin.programs.create') }}" class="block rounded-lg px-3 py-2 hover:bg-gray-100 {{ request()->routeIs('admin.programs.create','admin.programs.cooperation.form')?'is-active':'' }}"><svg class="collapsed-nav-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 3.75h12v16.5H6zM9 3.75v6l3-2 3 2v-6M8.5 17h7"/></svg>Buat Program Baru</a>
                 </div>
             </div>
+            <div>
+                <button type="button" data-sidebar-toggle="pumk-internal-menu" class="flex w-full items-center justify-between rounded-lg px-3 py-2 hover:bg-gray-100">
+                    <span class="flex items-center gap-2"><span class="text-xl">♧</span><span class="nav-label">UMKM Binaan</span></span><span data-chevron>⌄</span>
+                </button>
+                <div id="pumk-internal-menu" class="space-y-1 {{ request()->routeIs('pumk-admin.umkm-binaan.*', 'pumk-admin.mitra.*') ? '' : 'hidden' }}">
+                    <a href="{{ route('pumk-admin.umkm-binaan.report-outstanding') }}">Report Outstanding</a>
+                    <a href="{{ route('pumk-admin.umkm-binaan.index') }}">Daftar Mitra Binaan</a>
+                </div>
+            </div>
+            <div>
+                <button type="button" data-sidebar-toggle="pumk-bri-menu" class="flex w-full items-center justify-between rounded-lg px-3 py-2 hover:bg-gray-100">
+                    <span class="flex items-center gap-2"><span class="text-xl">▤</span><span class="nav-label">UMKM Binaan Via BRI</span></span><span data-chevron>⌄</span>
+                </button>
+                <div id="pumk-bri-menu" class="space-y-1 {{ request()->routeIs('pumk-admin.umkm-binaan-bri.*', 'pumk-admin.bri-planning.*') ? '' : 'hidden' }}">
+                    <a href="{{ route('pumk-admin.umkm-binaan-bri.pumk-bri.index') }}">PUMK BRI</a>
+                    <a href="{{ route('pumk-admin.umkm-binaan-bri.report-outstanding') }}">Report Outstanding</a>
+                    <a href="{{ route('pumk-admin.umkm-binaan-bri.index') }}">Daftar UMKM Binaan</a>
+                </div>
+            </div>
+            <a href="{{ route('admin.external-proposals.index') }}" class="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-gray-100 {{ request()->routeIs('admin.external-proposals.*') ? 'is-active' : '' }}"><svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span class="nav-label">Proposal Eksternal</span></a>
             <div>
                 <button type="button" data-sidebar-toggle="teras-menu" class="flex w-full items-center justify-between rounded-lg px-3 py-2 hover:bg-gray-100">
                     <span class="flex items-center gap-2"><span class="text-xl">▣</span><span class="nav-label">Teras TJSL</span></span>

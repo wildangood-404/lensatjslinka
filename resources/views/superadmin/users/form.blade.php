@@ -98,7 +98,7 @@
                     @endforeach
                 </select>
                 <small class="account-help">
-                    Admin TJSL mengakses dashboard pengelolaan Program dan Bantuan TJSL. Admin PUMK mengakses dashboard Kartu Piutang PUMK. Super Admin mengelola seluruh akun dan persetujuan.
+                    Admin TJSL mengelola Program, Bantuan TJSL, PUMK, dan Proposal Eksternal. Super Admin mengelola seluruh akun dan persetujuan.
                 </small>
             </label>
 

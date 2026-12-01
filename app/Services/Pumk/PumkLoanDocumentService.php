@@ -46,7 +46,7 @@ final class PumkLoanDocumentService
                         'nama_file_asli' => mb_substr($file->getClientOriginalName(), 0, 255),
                         'mime_type' => (string) ($file->getMimeType() ?: 'application/octet-stream'),
                         'file_size' => (int) $file->getSize(),
-                        'uploaded_by' => auth('pumk')->id(),
+                        'uploaded_by' => auth('admin')->id(),
                         'uploaded_at' => now(),
                     ],
                 );

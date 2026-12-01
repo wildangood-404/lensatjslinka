@@ -112,7 +112,7 @@
         .pumk-bri-error{color:#b91c1c;font-size:11px}
         .pumk-bri-note{margin-top:12px;color:#64748b;font-size:10px}
         @media(max-width:850px){.pumk-bri-summary-heading{align-items:flex-start;flex-direction:column}}
-        @media(max-width:620px){.pumk-bri-heading h1{font-size:27px}.pumk-bri-panel{padding:17px}.pumk-bri-form-grid{grid-template-columns:1fr}.pumk-bri-field.is-wide{grid-column:auto}.pumk-bri-form-actions button{width:100%}}
+        @media(max-width:620px){.pumk-bri-heading{flex-direction:column}.pumk-bri-heading .pumk-partner-logos{align-self:flex-end}.pumk-bri-heading h1{font-size:27px}.pumk-bri-panel{padding:17px}.pumk-bri-form-grid{grid-template-columns:1fr}.pumk-bri-field.is-wide{grid-column:auto}.pumk-bri-form-actions button{width:100%}}
         @media print{.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.pumk-bri-table-actions,.pumk-bri-modal-backdrop,.pumk-bri-edit-button{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0;padding:0}.pumk-shell{background:#fff}.pumk-page{max-width:none}.pumk-bri-table-card{box-shadow:none}}
     </style>
 
@@ -140,6 +140,7 @@
                 <h1>PUMK BRI</h1>
                 <p>Rekapitulasi anggaran penyaluran dan rincian realisasi PUMK BRI per periode tahun.</p>
             </div>
+            @include('pumk-admin.partials.partner-logos', ['showBri' => true])
         </header>
 
         @if(session('success'))

@@ -17,7 +17,7 @@ class PumkActivityLogger
         ?User $actor = null,
         array $metadata = [],
     ): PumkActivityLog {
-        $actor ??= auth('pumk')->user();
+        $actor ??= auth('admin')->user();
 
         return PumkActivityLog::create([
             'actor_user_id' => $actor?->id,

@@ -9,6 +9,7 @@
             </div>
             <div class="pumk-page-header-actions">
                 <a href="{{ route('pumk-admin.umkm-binaan-bri.create') }}" class="pumk-primary-button">+ Tambah UMKM Binaan Via BRI</a>
+                @include('pumk-admin.partials.partner-logos', ['showBri' => true])
             </div>
         </div>
 

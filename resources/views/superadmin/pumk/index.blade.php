@@ -1,9 +1,9 @@
-<x-layouts.admin title="Monitoring Admin PUMK">
+<x-layouts.admin title="Monitoring PUMK">
     @include('superadmin.pumk.styles')
     @php($rupiah = static fn ($value) => $value === null ? 'Belum tersedia' : 'Rp '.number_format((float) $value, 0, ',', '.'))
     <div class="pumk-monitor">
-        <h1>Monitoring Admin PUMK</h1>
-        <p class="intro">Pantau progres PUMK Internal dan PUMK BRI tanpa mengubah pekerjaan Admin PUMK.</p>
+        <h1>Monitoring PUMK</h1>
+        <p class="intro">Pantau progres PUMK Internal dan PUMK BRI tanpa mengubah data operasional.</p>
 
         <nav class="monitor-tabs" aria-label="Jenis data PUMK">
             <a @class(['active' => $tab === 'internal']) href="{{ route('superadmin.pumk.index', ['tab' => 'internal']) }}">PUMK Internal / Kartu Piutang</a>
@@ -24,7 +24,7 @@
 
             <section class="panel">
                 <h2>Pinjaman lunas terbaru</h2>
-                <div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Mitra</th><th>Admin PUMK</th><th>Catatan</th><th>Kartu</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Mitra</th><th>Admin TJSL</th><th>Catatan</th><th>Kartu</th></tr></thead><tbody>
                     @forelse($pinjamanLunasTerbaru as $item)
                         <tr><td>{{ $item->lunas_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? '-' }}</td><td>{{ $item->mitra?->nama_mitra ?? '-' }}</td><td>{{ $item->pelunas?->name ?? 'Akun tidak tersedia' }}</td><td>{{ $item->lunas_note ?: '-' }}</td><td><a href="{{ route('superadmin.pumk.kartu', [$item->mitra_id, 'pinjaman' => $item->id]) }}">Lihat</a></td></tr>
                     @empty<tr><td colspan="5" class="muted">Belum ada pinjaman yang ditandai lunas.</td></tr>@endforelse
@@ -33,7 +33,7 @@
 
             <section class="panel">
                 <h2>Angsuran manual terbaru</h2>
-                <div class="table-wrap"><table><thead><tr><th>Dicatat</th><th>Admin PUMK</th><th>Mitra</th><th>Periode</th><th class="number">Jumlah</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>Dicatat</th><th>Admin TJSL</th><th>Mitra</th><th>Periode</th><th class="number">Jumlah</th></tr></thead><tbody>
                     @forelse($angsuranTerbaru as $angsuran)
                         <tr><td>{{ $angsuran->created_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? '-' }}</td><td>{{ $angsuran->creator?->name ?? 'Akun tidak tersedia' }}</td><td>{{ $angsuran->pinjaman?->mitra?->nama_mitra ?? '-' }}</td><td>{{ $angsuran->periode?->format('m/Y') ?? '-' }}</td><td class="number">{{ $rupiah($angsuran->total) }}</td></tr>
                     @empty<tr><td colspan="5" class="muted">Belum ada angsuran manual.</td></tr>@endforelse
@@ -41,7 +41,7 @@
             </section>
 
             <section class="panel">
-                <h2>Aktivitas Admin PUMK terbaru</h2>
+                <h2>Aktivitas PUMK terbaru</h2>
                 <div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Admin</th><th>Modul</th><th>Aktivitas</th></tr></thead><tbody>
                     @forelse($aktivitasTerbaru as $activity)
                         <tr><td>{{ $activity->created_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</td><td>{{ $activity->actor?->name ?? 'Sistem' }}</td><td>{{ $activity->module }}</td><td>{{ $activity->description_safe }}</td></tr>
@@ -76,7 +76,7 @@
             </div>
             <section class="panel">
                 <h2>Input realisasi BRI {{ $year }}</h2>
-                <div class="table-wrap"><table><thead><tr><th>Diperbarui</th><th>Admin PUMK</th><th>Periode</th><th class="number">Nominal penyaluran</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>Diperbarui</th><th>Admin TJSL</th><th>Periode</th><th class="number">Nominal penyaluran</th></tr></thead><tbody>
                     @foreach([1=>'Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'] as $month => $label)
                         @php($item = $penyaluranBri->get($month))
                         <tr><td>{{ $item?->updated_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? '-' }}</td><td>{{ $item?->pengubah?->name ?? ($item ? 'Akun tidak tersedia' : '-') }}</td><td>{{ $label }} {{ $year }}</td><td class="number">{{ $item ? $rupiah($item->nominal_penyaluran) : 'Belum diinput' }}</td></tr>

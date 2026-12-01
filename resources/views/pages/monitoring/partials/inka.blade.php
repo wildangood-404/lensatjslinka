@@ -61,7 +61,7 @@
                         @endif
                     </p>
                 @endif
-                @if(\Illuminate\Support\Facades\Auth::guard('pumk')->check() || \Illuminate\Support\Facades\Auth::guard('superadmin')->check())
+                @if(\Illuminate\Support\Facades\Auth::guard('admin')->check() || \Illuminate\Support\Facades\Auth::guard('superadmin')->check())
                     <p class="monitoring-data-note">
                         <a class="font-semibold underline" href="{{ \Illuminate\Support\Facades\Auth::guard('superadmin')->check() ? route('superadmin.pumk.diagnostics', ['year' => $pumkLiveDashboard['year']]) : route('pumk-admin.monitoring.diagnostics', ['year' => $pumkLiveDashboard['year']]) }}">Lihat rincian data yang perlu diperiksa</a>
                     </p>

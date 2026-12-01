@@ -66,7 +66,7 @@ class UatFoundationTest extends TestCase
             'pumk-admin.mitra.dokumen.download',
             'pumk-admin.mitra.kartu.excel',
             'pumk-admin.mitra.kartu.pdf',
-        ], ['auth:pumk', 'role:pumk_admin', 'admin.password.changed']);
+        ], ['auth:admin', 'role:admin', 'admin.password.changed']);
     }
 
     public function test_pumk_contract_documents_remain_private_and_allow_150_mb(): void

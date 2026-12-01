@@ -70,7 +70,7 @@ class PumkCollectibilitySummaryTest extends TestCase
         $this->assertSame('3636768.00', $result['subtotal']);
         $this->assertSame(0, $result['unknown_balances']);
 
-        $this->actingAs($this->admin(), 'pumk');
+        $this->actingAs($this->admin(), 'admin');
         $this->get(route('pumk-admin.mitra.index'))
             ->assertOk()->assertDontSee('class="pumk-collectibility-footer"', false)->assertDontSee('Rekap Nominal Kolektibilitas');
         $this->get(route('pumk-admin.mitra.index', ['kolektibilitas' => '']))
@@ -111,7 +111,7 @@ class PumkCollectibilitySummaryTest extends TestCase
         $this->assertSame('0.00', $summary->summarize(['wilayah' => $east->id, 'sektor' => $trade->id])['subtotal']);
         $this->assertSame('760.00', $summary->summarize([])['subtotal']);
 
-        $this->actingAs($this->admin(), 'pumk');
+        $this->actingAs($this->admin(), 'admin');
         $this->get(route('pumk-admin.mitra.index', ['status' => 'aktif', 'page' => 1]))
             ->assertOk()->assertDontSee('class="pumk-collectibility-footer"', false);
         $this->get(route('pumk-admin.mitra.index', ['status' => 'aktif', 'kolektibilitas' => 'macet', 'page' => 1]))
@@ -184,7 +184,7 @@ class PumkCollectibilitySummaryTest extends TestCase
         $selected = app(PumkCollectibilitySummaryService::class)->summarize([], 'macet');
         $this->assertSame(0, $selected['unknown_balances']);
         $this->assertSame('110.00', $selected['nominal']['macet']);
-        $this->actingAs($this->admin(), 'pumk');
+        $this->actingAs($this->admin(), 'admin');
         $this->get(route('pumk-admin.mitra.index', ['kolektibilitas' => 'macet']))
             ->assertOk()->assertSee('Total Sisa Macet:')->assertSee('Rp110')
             ->assertDontSee('pinjaman pada kategori ini memiliki saldo belum tersedia.');
@@ -206,7 +206,7 @@ class PumkCollectibilitySummaryTest extends TestCase
 
         $this->assertSame('800000.00', $service->summarize([])['nominal']['macet']);
         $this->assertSame(1, $service->summarize([])['cache_differences']);
-        $this->actingAs($this->admin(), 'pumk');
+        $this->actingAs($this->admin(), 'admin');
         $this->get(route('pumk-admin.mitra.index', ['kolektibilitas' => 'macet']))
             ->assertOk()->assertSee('Total Sisa Macet:')->assertSee('Rp800.000')
             ->assertSee('saldo cache berbeda dari kartu');
@@ -254,7 +254,7 @@ class PumkCollectibilitySummaryTest extends TestCase
         $this->assertSame('100.00', $result['nominal']['macet']);
         $this->assertSame('100.00', $result['subtotal']);
         $this->assertSame(0, $result['unknown_balances']);
-        $this->actingAs($this->admin(), 'pumk');
+        $this->actingAs($this->admin(), 'admin');
         $this->get(route('pumk-admin.mitra.index'))->assertOk();
         $this->get(route('pumk-admin.mitra.index'))->assertOk();
         $this->assertSame($beforeLoan, $firstLoan->fresh()->getAttributes());
@@ -342,7 +342,7 @@ class PumkCollectibilitySummaryTest extends TestCase
         $matching = $this->loan($mitra, 'macet', '1234.56');
         $this->loan($mitra, 'lancar', '9876.54');
 
-        $this->actingAs($this->admin(), 'pumk')
+        $this->actingAs($this->admin(), 'admin')
             ->get(route('pumk-admin.mitra.index', ['kolektibilitas' => 'macet']))
             ->assertOk()->assertSee('Rp1.234,56')->assertDontSee('Rp9.876,54')
             ->assertViewHas('mitraList', fn ($list) => $list->first()->pinjaman->first()->id === $matching->id);
@@ -357,7 +357,7 @@ class PumkCollectibilitySummaryTest extends TestCase
         $result = app(PumkCollectibilitySummaryService::class)->summarize([]);
         $this->assertSame('0.00', $result['nominal']['macet']);
         $this->assertSame('-193232.00', $result['nominal']['lancar']);
-        $this->actingAs($this->admin(), 'pumk')
+        $this->actingAs($this->admin(), 'admin')
             ->get(route('pumk-admin.mitra.index', ['status' => 'lunas', 'kolektibilitas' => 'lancar']))
             ->assertOk()->assertSee('Kategori Penutupan')->assertSee('Total Sisa Lancar:')
             ->assertViewHas('mitraList', fn ($list) => $list->first()->pinjaman->first()->id === $loan->id);
@@ -387,7 +387,7 @@ class PumkCollectibilitySummaryTest extends TestCase
 
     private function admin(): User
     {
-        return User::factory()->create(['role' => 'pumk_admin', 'is_active' => true, 'must_change_password' => false]);
+        return User::factory()->create(['role' => 'admin', 'is_active' => true, 'must_change_password' => false]);
     }
 
     private function mitra(string $name, bool $active = true): PumkMitra

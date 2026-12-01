@@ -20,8 +20,8 @@ class PumkPaymentProofTest extends TestCase
     public function test_admin_can_add_view_download_replace_and_delete_optional_payment_proof(): void
     {
         Storage::fake('local');
-        $admin = $this->user('pumk_admin');
-        $this->actingAs($admin, 'pumk');
+        $admin = $this->user('admin');
+        $this->actingAs($admin, 'admin');
         [$mitra, $pinjaman] = $this->loan();
 
         $this->post(route('pumk-admin.mitra.angsuran.store', [$mitra, $pinjaman]), [
@@ -75,7 +75,7 @@ class PumkPaymentProofTest extends TestCase
     public function test_payment_proof_is_optional_and_invalid_or_oversized_files_are_rejected(): void
     {
         Storage::fake('local');
-        $this->actingAs($this->user('pumk_admin'), 'pumk');
+        $this->actingAs($this->user('admin'), 'admin');
         [$mitra, $pinjaman] = $this->loan();
 
         $this->post(route('pumk-admin.mitra.angsuran.store', [$mitra, $pinjaman]), [
@@ -114,7 +114,7 @@ class PumkPaymentProofTest extends TestCase
     public function test_historical_installment_confirmation_keeps_payment_proof_in_the_same_request(): void
     {
         Storage::fake('local');
-        $this->actingAs($this->user('pumk_admin'), 'pumk');
+        $this->actingAs($this->user('admin'), 'admin');
         [$mitra, $pinjaman] = $this->loan('historical');
         PumkSaldoAwal::create([
             'pinjaman_id' => $pinjaman->id,
@@ -155,7 +155,7 @@ class PumkPaymentProofTest extends TestCase
     public function test_superadmin_can_read_but_cannot_modify_proof_and_imported_payment_stays_read_only(): void
     {
         Storage::fake('local');
-        $admin = $this->user('pumk_admin');
+        $admin = $this->user('admin');
         [$mitra, $pinjaman] = $this->loan();
         $path = 'pumk/angsuran/1/bukti/manual.pdf';
         Storage::disk('local')->put($path, 'proof');
@@ -177,7 +177,7 @@ class PumkPaymentProofTest extends TestCase
         Storage::disk('local')->assertExists($path);
 
         auth('superadmin')->logout();
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
         $batch = PumkImportBatch::create(['nama_file' => 'source.xlsx', 'file_hash' => hash('sha256', 'source-proof'), 'status' => 'completed']);
         $imported = PumkAngsuran::create([
             'pinjaman_id' => $pinjaman->id, 'periode' => '2026-02-01',
@@ -193,8 +193,8 @@ class PumkPaymentProofTest extends TestCase
     public function test_proof_remains_after_loan_is_marked_paid(): void
     {
         Storage::fake('local');
-        $admin = $this->user('pumk_admin');
-        $this->actingAs($admin, 'pumk');
+        $admin = $this->user('admin');
+        $this->actingAs($admin, 'admin');
         [$mitra, $pinjaman] = $this->loan('lunas', 0, 0);
         $path = 'pumk/angsuran/paid/bukti.pdf';
         Storage::disk('local')->put($path, 'proof');

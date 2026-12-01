@@ -29,26 +29,26 @@ class LoginSecurityTest extends TestCase
     public function test_pumk_admin_must_rotate_temporary_password_before_working(): void
     {
         $user = User::factory()->create([
-            'role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true,
+            'role' => 'admin', 'is_admin' => true, 'is_active' => true,
             'username' => 'pumk-temporary', 'password' => Hash::make('TemporaryPassword2026'),
             'must_change_password' => true,
         ]);
 
         $this->post(route('pumk-admin.login.store'), [
             'username' => 'pumk-temporary', 'password' => 'TemporaryPassword2026',
-        ])->assertRedirect(route('pumk-admin.profile'));
-        $this->get(route('pumk-admin.home'))->assertRedirect(route('pumk-admin.profile'));
-        $this->get(route('pumk-admin.profile'))
+        ])->assertRedirect(route('admin.profile'));
+        $this->get(route('pumk-admin.home'))->assertRedirect(route('admin.profile'));
+        $this->get(route('admin.profile'))
             ->assertOk()
             ->assertSee('Password sementara wajib diganti')
             ->assertSee('data-password-section', false);
-        $this->get(route('pumk-admin.password.edit'))->assertRedirect(route('pumk-admin.profile'));
+        $this->get(route('admin.password.edit'))->assertRedirect(route('admin.profile'));
 
-        $this->put(route('pumk-admin.password.update'), [
+        $this->put(route('admin.password.update'), [
             'current_password' => 'TemporaryPassword2026',
             'password' => 'NewPrivatePassword2026',
             'password_confirmation' => 'NewPrivatePassword2026',
-        ])->assertRedirect(route('pumk-admin.profile'));
+        ])->assertRedirect(route('admin.profile'));
 
         $this->assertFalse($user->fresh()->must_change_password);
         $this->assertTrue(Hash::check('NewPrivatePassword2026', $user->fresh()->password));

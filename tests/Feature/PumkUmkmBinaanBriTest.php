@@ -2,14 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Models\PumkMitra;
-use App\Models\PumkPinjaman;
 use App\Models\PumkBriFasilitas;
 use App\Models\PumkBriMitra;
 use App\Models\PumkBriSnapshotBulanan;
+use App\Models\PumkMitra;
+use App\Models\PumkPinjaman;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -17,9 +18,45 @@ class PumkUmkmBinaanBriTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_pumk_partner_logos_render_in_content_header_and_not_top_nav(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $briContent = $this->get(route('pumk-admin.umkm-binaan-bri.index'))
+            ->assertOk()
+            ->getContent();
+        preg_match('/<header class="pumk-header">(.*?)<\/header>/s', $briContent, $briHeader);
+        $this->assertNotEmpty($briHeader[1] ?? null);
+        $this->assertStringNotContainsString('images/logo/inka.png', $briHeader[1]);
+        $this->assertStringNotContainsString('images/logo/Logo BRI.png', $briHeader[1]);
+        $topHeaderEnd = strpos($briContent, '</header>');
+        $this->assertGreaterThan($topHeaderEnd, strpos($briContent, 'images/logo/inka.png'));
+        $this->assertGreaterThan($topHeaderEnd, strpos($briContent, 'images/logo/Logo BRI.png'));
+        $this->assertStringContainsString('height:40px;max-width:145px', $briContent);
+
+        $regularContent = $this->get(route('pumk-admin.umkm-binaan.index'))
+            ->assertOk()
+            ->getContent();
+        preg_match('/<header class="pumk-header">(.*?)<\/header>/s', $regularContent, $regularHeader);
+        $this->assertNotEmpty($regularHeader[1] ?? null);
+        $this->assertStringNotContainsString('images/logo/inka.png', $regularHeader[1]);
+        $this->assertStringNotContainsString('images/logo/Logo BRI.png', $regularHeader[1]);
+        $regularHeaderEnd = strpos($regularContent, '</header>');
+        $this->assertGreaterThan($regularHeaderEnd, strpos($regularContent, 'images/logo/inka.png'));
+
+        $briMitra = $this->mitra('BRI Print Mitra', 'bri');
+        $this->loan($briMitra);
+        $cardContent = $this->get(route('pumk-admin.umkm-binaan-bri.card', $briMitra))
+            ->assertOk()
+            ->getContent();
+        $this->assertStringContainsString('images/logo/Logo BRI.png', $cardContent);
+        $this->assertStringContainsString('receivable-print-logo', $cardContent);
+        $this->assertStringContainsString('.receivable-brand-right .receivable-print-logo{display:block}', $cardContent);
+    }
+
     public function test_bri_list_report_and_profile_are_isolated_from_regular_mitra(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $regular = $this->mitra('Regular Mitra', 'reguler');
         $bri = $this->mitra('BRI Mitra', 'bri');
         $this->loan($regular);
@@ -33,7 +70,10 @@ class PumkUmkmBinaanBriTest extends TestCase
         $this->get(route('pumk-admin.umkm-binaan-bri.index'))
             ->assertOk()
             ->assertSee('Daftar UMKM Binaan Via BRI')
+            ->assertSee('images/logo/inka.png')
+            ->assertSee('images/logo/Logo BRI.png')
             ->assertSee('+ Tambah UMKM Binaan Via BRI')
+            ->assertSee('href="'.route('pumk-admin.umkm-binaan-bri.create').'"', false)
             ->assertSee('Snapshot BRI Mitra')
             ->assertSee('BRI Unit Madiun')
             ->assertDontSee('Regular Mitra');
@@ -44,12 +84,16 @@ class PumkUmkmBinaanBriTest extends TestCase
         $this->get(route('pumk-admin.umkm-binaan-bri.report-outstanding'))
             ->assertOk()
             ->assertSee('Report Outstanding UMKM Binaan Via BRI')
+            ->assertSee('images/logo/inka.png')
+            ->assertSee('images/logo/Logo BRI.png')
             ->assertViewHas('regionTotal', fn (array $total): bool => $total['mitra_count'] === 1);
 
         $profileUrl = route('pumk-admin.umkm-binaan-bri.show', $bri);
         $this->get($profileUrl)
             ->assertOk()
             ->assertSee('Profil UMKM Binaan Via BRI')
+            ->assertSee('images/logo/inka.png')
+            ->assertSee('images/logo/Logo BRI.png')
             ->assertSee('Berkas & Dokumen UMKM Binaan')
             ->assertDontSee('receivable-tab', false)
             ->assertDontSee('monitoring-tab', false)
@@ -59,6 +103,8 @@ class PumkUmkmBinaanBriTest extends TestCase
             ->assertSee('return_to_profile=1', false);
         $this->get(route('pumk-admin.umkm-binaan.show', $regular))
             ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertDontSee('images/logo/Logo BRI.png')
             ->assertSee('receivable-tab', false)
             ->assertSee('monitoring-tab', false);
         $this->get(route('pumk-admin.umkm-binaan-bri.edit', $bri))
@@ -67,6 +113,8 @@ class PumkUmkmBinaanBriTest extends TestCase
             ->assertSee('action="'.route('pumk-admin.umkm-binaan-bri.update', $bri).'"', false);
         $this->get(route('pumk-admin.umkm-binaan-bri.card', $bri))
             ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertSee('images/logo/Logo BRI.png')
             ->assertSee('Kartu Piutang UMKM Binaan Via BRI');
         $this->get(route('pumk-admin.umkm-binaan-bri.show', $regular))->assertNotFound();
         $this->get(route('pumk-admin.umkm-binaan.show', $bri))->assertNotFound();
@@ -74,19 +122,31 @@ class PumkUmkmBinaanBriTest extends TestCase
 
     public function test_bri_form_and_excel_import_save_the_bri_category(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
-        $this->get(route('pumk-admin.umkm-binaan-bri.create'))
+        $createPage = $this->get(route('pumk-admin.umkm-binaan-bri.create'));
+        $createPage
             ->assertOk()
             ->assertSee('Tambah UMKM Binaan Via BRI')
+            ->assertSee('images/logo/inka.png')
+            ->assertSee('images/logo/Logo BRI.png')
+            ->assertSee('bri-monthly-import-header', false)
+            ->assertSee('bri-monthly-import{padding-top:14px}', false)
             ->assertSee('action="'.route('pumk-admin.umkm-binaan-bri.import').'"', false)
             ->assertSee('name="bulan"', false)
             ->assertSee('name="tahun"', false)
             ->assertSee('accept=".xlsx,.xls,.csv"', false)
+            ->assertSee('bri-upload-icon', false)
+            ->assertSee('bri-upload-input', false)
+            ->assertSee('fileName = $event.target.files.length', false)
+            ->assertSee('bri-template-columns', false)
+            ->assertSee('bri-template-number', false)
             ->assertSee('Unduh Template Excel')
             ->assertSee('Angsuran Bunga yang Diterima Giro')
             ->assertDontSee('Input Manual')
-            ->assertDontSee('name="nama_mitra"', false);
+            ->assertDontSee('name="nama_mitra"', false)
+            ->assertDontSee('href="'.route('pumk-admin.umkm-binaan-bri.create').'"', false);
+        $this->assertSame(17, substr_count($createPage->getContent(), 'class="bri-template-number"'));
 
         $this->post(route('pumk-admin.umkm-binaan-bri.store'), [
             'nama_mitra' => 'Mitra BRI Manual',
@@ -155,6 +215,8 @@ class PumkUmkmBinaanBriTest extends TestCase
             'bulan' => 1,
             'tahun' => 2026,
         ]))->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertSee('images/logo/Logo BRI.png')
             ->assertSee('Riwayat Perbandingan Bulanan');
         foreach ([
             'Kode Unit', 'BRI Unit', 'Nama Mitra Binaan', 'Alamat', 'Provinsi', 'Kabupaten/Kota',
@@ -172,7 +234,7 @@ class PumkUmkmBinaanBriTest extends TestCase
 
     public function test_sidebar_replaces_upload_monitoring_with_bri_dropdown(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $this->get(route('pumk-admin.home'))
             ->assertOk()
@@ -186,7 +248,7 @@ class PumkUmkmBinaanBriTest extends TestCase
     private function pumkAdmin(): User
     {
         return User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_admin' => true,
             'is_active' => true,
             'must_change_password' => false,
@@ -251,7 +313,7 @@ class PumkUmkmBinaanBriTest extends TestCase
             'mitra_id' => $mitra->id,
             'reference_key' => (string) Str::uuid(),
         ]);
-        $date = \Illuminate\Support\Carbon::parse($period);
+        $date = Carbon::parse($period);
         PumkBriSnapshotBulanan::create([
             'mitra_id' => $mitra->id,
             'fasilitas_id' => $facility->id,

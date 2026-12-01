@@ -16,7 +16,7 @@ class UmkmMonitoringTest extends TestCase
 
     public function test_regular_profile_shows_monitoring_history_table_and_update_form(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $mitra = $this->mitra();
 
         $this->get(route('pumk-admin.umkm-binaan.show', ['mitra' => $mitra, 'tab' => 'monitoring']))
@@ -34,7 +34,7 @@ class UmkmMonitoringTest extends TestCase
     public function test_monitoring_visit_saves_multiple_documents_and_keeps_private_preview_route(): void
     {
         Storage::fake('local');
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $mitra = $this->mitra();
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p1sAAAAASUVORK5CYII=');
         $pdf = "%PDF-1.4\n";
@@ -77,7 +77,7 @@ class UmkmMonitoringTest extends TestCase
 
     public function test_monitoring_upload_rejects_unsupported_document_formats(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $mitra = $this->mitra();
 
         $this->from(route('pumk-admin.umkm-binaan.show', ['mitra' => $mitra, 'tab' => 'monitoring']))
@@ -96,7 +96,7 @@ class UmkmMonitoringTest extends TestCase
 
     public function test_each_monitoring_file_is_limited_to_ten_megabytes(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $mitra = $this->mitra();
         $oversizedPdf = "%PDF-1.4\n".str_repeat('0', 10 * 1024 * 1024);
 
@@ -115,7 +115,7 @@ class UmkmMonitoringTest extends TestCase
     public function test_monitoring_documents_cannot_be_read_through_another_partner_profile(): void
     {
         Storage::fake('local');
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $mitra = $this->mitra();
         $otherMitra = $this->mitra('Mitra Lain');
         $path = 'umkm-monitorings/'.$mitra->id.'/private.png';
@@ -133,7 +133,7 @@ class UmkmMonitoringTest extends TestCase
 
     public function test_bri_partner_cannot_use_the_regular_monitoring_update_route(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         $mitra = $this->mitra('Mitra BRI', 'bri');
 
         $this->post(route('pumk-admin.umkm-binaan.monitoring.store', $mitra), [
@@ -146,7 +146,7 @@ class UmkmMonitoringTest extends TestCase
     private function pumkAdmin(): User
     {
         return User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_admin' => true,
             'is_active' => true,
             'must_change_password' => false,

@@ -21,7 +21,7 @@ class DatabaseSeeder extends Seeder
             TpbDashboardSeeder::class,
             UserSeeder::class,
             NewsDummySeeder::class,
-            PumkAdminSeeder::class,
+            MergeLegacyAdminRolesSeeder::class,
             PumkReferenceSeeder::class,
             TerasTjslSeeder::class,
         ]);

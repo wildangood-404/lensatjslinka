@@ -8,7 +8,9 @@ use App\Models\PumkMonitoringPosition;
 use App\Models\PumkPinjaman;
 use App\Models\PumkPinjamanDokumen;
 use App\Models\UmkmMonitoring;
+use App\Services\Pumk\KartuPiutangService;
 use App\Services\Pumk\PumkActivityLogger;
+use App\Services\Pumk\PumkLoanSettlementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,22 +30,50 @@ class PumkUmkmBinaanController extends Controller
         'image/webp',
     ];
 
-    public function show(Request $request, PumkMitra $mitra): View
+    public function show(
+        Request $request,
+        PumkMitra $mitra,
+        KartuPiutangService $kartuPiutang,
+        PumkLoanSettlementService $settlement,
+    ): View
     {
         $sourceCategory = $this->sourceCategory($request);
         abort_unless($mitra->kategori_binaan === $sourceCategory, 404);
+        $filters = $request->validate([
+            'pinjaman' => ['nullable', 'integer'],
+        ]);
         $mitra->load([
             'wilayah:id,nama',
             'sektorUsaha:id,nama',
             'dokumenPendukung',
             'pinjaman' => fn ($query) => $query
                 ->with([
+                    'saldoAwal',
                     'angsuran' => fn ($angsuran) => $angsuran->oldest('periode')->oldest('id'),
                     'dokumenKontrak',
                 ])
                 ->latest('tanggal_pencairan')
                 ->latest('id'),
         ]);
+        $requestedLoanId = isset($filters['pinjaman']) ? (int) $filters['pinjaman'] : null;
+        $selectedLoan = $requestedLoanId
+            ? $mitra->pinjaman->firstWhere('id', $requestedLoanId)
+            : ($mitra->pinjaman->first(
+                fn ($loan) => $loan->status === PumkPinjaman::STATUS_AKTIF && $loan->is_active,
+            ) ?? $mitra->pinjaman->first());
+        abort_if($requestedLoanId && ! $selectedLoan, 404);
+
+        $kartu = $sourceCategory === 'reguler' && $selectedLoan
+            ? $kartuPiutang->buat($selectedLoan, tahun: 'semua')
+            : null;
+        $calculation = $kartu['calculation'] ?? null;
+        $loanIsActive = $selectedLoan?->status === PumkPinjaman::STATUS_AKTIF && (bool) $selectedLoan?->is_active;
+        $settlementPreview = $loanIsActive
+            ? $settlement->preview($selectedLoan, card: $calculation)
+            : null;
+        $mitraRoutePrefix = $sourceCategory === 'bri' ? 'pumk-admin.umkm-binaan-bri' : 'pumk-admin.mitra';
+        $installmentStoreRouteName = 'pumk-admin.mitra.angsuran.store';
+        $installmentUpdateRouteName = 'pumk-admin.mitra.angsuran.update';
         $monitoringHistory = PumkMonitoringPosition::query()
             ->where('mitra_id', $mitra->id)
             ->whereHas('report', fn ($query) => $query->whereDate('as_of_date', '<=', today()->toDateString()))
@@ -59,7 +89,20 @@ class PumkUmkmBinaanController extends Controller
             ->latest('created_at')
             ->get();
 
-        return view('pumk-admin.umkm-binaan.show', compact('mitra', 'monitoringHistory', 'monitoringRecords', 'sourceCategory'));
+        return view('pumk-admin.umkm-binaan.show', compact(
+            'mitra',
+            'monitoringHistory',
+            'monitoringRecords',
+            'sourceCategory',
+            'selectedLoan',
+            'kartu',
+            'calculation',
+            'loanIsActive',
+            'settlementPreview',
+            'mitraRoutePrefix',
+            'installmentStoreRouteName',
+            'installmentUpdateRouteName',
+        ));
     }
 
     public function storeMonitoring(

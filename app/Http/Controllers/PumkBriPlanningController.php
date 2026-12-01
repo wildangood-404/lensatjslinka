@@ -56,8 +56,8 @@ class PumkBriPlanningController extends Controller
                 return PumkBriRkaTahunan::query()->create([
                     'tahun' => $year,
                     'nominal_rka' => null,
-                    'created_by' => auth('pumk')->id(),
-                    'updated_by' => auth('pumk')->id(),
+                    'created_by' => auth('admin')->id(),
+                    'updated_by' => auth('admin')->id(),
                 ]);
             });
         } catch (QueryException) {
@@ -87,7 +87,7 @@ class PumkBriPlanningController extends Controller
             return back()->withErrors(['tahun' => 'Tambahkan tahun terlebih dahulu.'])->withInput();
         }
 
-        $userId = auth('pumk')->id();
+        $userId = auth('admin')->id();
         $record = PumkBriRkaTahunan::query()->firstOrNew(['tahun' => (int) $data['tahun']]);
         $wasExisting = $record->exists && $record->nominal_rka !== null;
         if (! $record->exists) {
@@ -121,7 +121,7 @@ class PumkBriPlanningController extends Controller
             return back()->withErrors(['tahun' => 'Tambahkan tahun terlebih dahulu.'])->withInput();
         }
 
-        $userId = auth('pumk')->id();
+        $userId = auth('admin')->id();
         $record = PumkBriPenyaluranBulanan::query()->firstOrNew([
             'tahun' => (int) $data['tahun'], 'bulan' => (int) $data['bulan'],
         ]);

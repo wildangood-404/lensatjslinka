@@ -56,7 +56,7 @@ class PumkImportServiceTest extends TestCase
         $this->invokeImportRow($cells, $this->batch('angsuran-proof-awal.xlsx'));
         $loan = PumkPinjaman::firstOrFail();
         $loan->angsuran()->delete();
-        $admin = User::factory()->create(['role' => 'pumk_admin']);
+        $admin = User::factory()->create(['role' => 'admin']);
         $path = 'pumk/angsuran/manual/bukti.pdf';
         Storage::disk('local')->put($path, 'proof');
         $manual = PumkAngsuran::create([
@@ -132,7 +132,7 @@ class PumkImportServiceTest extends TestCase
         $baseline['total_pokok_masuk'] = bcsub($baseline['total_pokok_masuk'], '1666457.34', 2);
         $loan->forceFill(['baseline_sumber' => $baseline])->saveQuietly();
 
-        $admin = User::factory()->create(['role' => 'pumk_admin']);
+        $admin = User::factory()->create(['role' => 'admin']);
         $payment = PumkAngsuran::create([
             'pinjaman_id' => $loan->id,
             'periode' => '2026-08-01',
@@ -163,7 +163,7 @@ class PumkImportServiceTest extends TestCase
         $this->assertSame(0, $service->run($rows)['principal']);
 
         $mitra = $loan->mitra;
-        $this->actingAs($admin, 'pumk')
+        $this->actingAs($admin, 'admin')
             ->get(route('pumk-admin.mitra.show', [$mitra, 'pinjaman' => $loan->id]))
             ->assertOk()->assertSee('Rp 15.000.000');
         $excel = $this->get(route('pumk-admin.mitra.kartu.excel', [$mitra, $loan]));
@@ -332,7 +332,7 @@ class PumkImportServiceTest extends TestCase
         $cells = $this->validCells();
         $this->invokeImportRow($cells, $this->batch('pinjaman-sebelum-lunas.xlsx'));
 
-        $admin = User::factory()->create(['role' => 'pumk_admin']);
+        $admin = User::factory()->create(['role' => 'admin']);
         $pinjaman = PumkPinjaman::query()->firstOrFail();
         $mitra = $pinjaman->mitra;
         $pinjaman->forceFill([
@@ -376,7 +376,7 @@ class PumkImportServiceTest extends TestCase
         $cells = $this->validCells();
         $this->invokeImportRow($cells, $this->batch('angsuran-sumber.xlsx'));
 
-        $admin = User::factory()->create(['role' => 'pumk_admin']);
+        $admin = User::factory()->create(['role' => 'admin']);
         $angsuran = PumkAngsuran::query()->firstOrFail();
         $angsuran->forceFill([
             'batch_id' => null,
@@ -424,7 +424,7 @@ class PumkImportServiceTest extends TestCase
         $pinjaman = PumkPinjaman::query()->firstOrFail();
         $pinjaman->saldoAwal()->delete();
         app(PiutangCalculator::class)->bangunUlangBaselineTanpaSaldoAwal($pinjaman);
-        $admin = User::factory()->create(['role' => 'pumk_admin']);
+        $admin = User::factory()->create(['role' => 'admin']);
         PumkAngsuran::create([
             'pinjaman_id' => $pinjaman->id,
             'periode' => '2015-06-01',

@@ -39,7 +39,7 @@ class TjslinkaPerformanceBenchmark extends TestCase
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
         $users = [
-            'pumk' => User::factory()->create(['role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]),
+            'pumk' => User::factory()->create(['role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]),
             'admin' => User::factory()->create(['role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]),
         ];
         $this->seedSynthetic($users['admin']->id);
@@ -60,7 +60,7 @@ class TjslinkaPerformanceBenchmark extends TestCase
             'assistance_100' => ['admin', route('admin.assistance.index')],
         ];
         foreach ($scenarios as $label => [$role, $url]) {
-            $this->actingAs($users[$role], $role === 'pumk' ? 'pumk' : 'web');
+            $this->actingAs($users[$role], $role === 'pumk' ? 'admin' : 'web');
             $runs = [];
             for ($iteration = 0; $iteration < 9; $iteration++) {
                 $this->queries = [];
@@ -110,11 +110,11 @@ class TjslinkaPerformanceBenchmark extends TestCase
     public function test_synthetic_contract_signature(): void
     {
         Carbon::setTestNow(Carbon::parse('2026-10-05 12:00:00', 'Asia/Jakarta'));
-        $pumk = User::factory()->create(['role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
+        $pumk = User::factory()->create(['role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
         $admin = User::factory()->create(['role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
         $this->seedSynthetic($admin->id);
 
-        $this->actingAs($pumk, 'pumk');
+        $this->actingAs($pumk, 'admin');
         $card = $this->get(route('pumk-admin.mitra.show', ['mitra' => 1, 'pinjaman' => 1]))->viewData('kartu');
         $list = $this->get(route('pumk-admin.mitra.index', ['kolektibilitas' => 'lancar']));
         $this->actingAs($admin, 'web');

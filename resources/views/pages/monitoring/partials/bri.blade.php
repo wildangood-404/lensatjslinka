@@ -30,7 +30,7 @@
                 </div>
                 @if(! $briHasSnapshot)
                     <p class="pumk-bri-validation-note">
-                        Snapshot PUMK BRI untuk tahun {{ $briYear }} belum tersedia. RKA dan realisasi tetap mengikuti input resmi Admin PUMK.
+                        Snapshot PUMK BRI untuk tahun {{ $briYear }} belum tersedia. RKA dan realisasi tetap mengikuti input resmi Admin TJSL.
                     </p>
                 @elseif($pumkBriDashboard['verifikasi']['snapshot_belum_terverifikasi'] > 0 || $pumkBriDashboard['verifikasi']['identitas_menunggu_review'] > 0)
                     <p class="pumk-bri-validation-note">
@@ -50,14 +50,14 @@
                             <strong>{{ $formatRupiah($pumkBriDashboard['ringkasan']['rka']) }}</strong>
                         @else
                             <strong class="neutral">Belum tersedia</strong>
-                            <small>RKA tahunan belum diinput Admin PUMK.</small>
+                            <small>RKA tahunan belum diinput Admin TJSL.</small>
                         @endif
                     </article>
                     <article class="pumk-bri-summary-card">
                         <span>Realisasi s/d Desember {{ $briYear }}</span>
                         @if($briHasRealisasi)
                             <strong>{{ $formatRupiah($pumkBriDashboard['ringkasan']['realisasi']) }}</strong>
-                            <small>Akumulasi input realisasi bulanan Admin PUMK.</small>
+                            <small>Akumulasi input realisasi bulanan Admin TJSL.</small>
                         @else
                             <strong class="neutral">Belum tersedia</strong>
                             <small>Belum ada sumber realisasi untuk tahun ini.</small>
@@ -238,7 +238,7 @@
                                 </div>
                             @endforeach
                         </div>
-                        <p class="pumk-rka-empty-note">Nilai berasal dari input Admin PUMK, bukan dari tanggal pada workbook snapshot.</p>
+                        <p class="pumk-rka-empty-note">Nilai berasal dari input Admin TJSL, bukan dari tanggal pada workbook snapshot.</p>
                     </article>
                 </div>
             </div>

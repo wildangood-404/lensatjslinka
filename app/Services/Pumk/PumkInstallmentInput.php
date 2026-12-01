@@ -22,6 +22,7 @@ class PumkInstallmentInput
             'denda' => ['required', 'numeric', 'min:0'],
             'bukti_pembayaran' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'extensions:pdf,jpg,jpeg,png', 'max:'.config('pumk.payment_proof_max_kb')],
             'hapus_saldo_awal' => ['nullable', 'boolean'],
+            'return_to_profile' => ['nullable', 'boolean'],
         ], [
             'pokok.numeric' => 'Pokok harus berupa nominal Rupiah.',
             'bunga.numeric' => 'Bunga harus berupa nominal Rupiah atau tanda - jika tidak ada.',

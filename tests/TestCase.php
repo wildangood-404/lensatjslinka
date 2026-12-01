@@ -13,11 +13,11 @@ abstract class TestCase extends BaseTestCase
 {
     /**
      * Feature fixtures represent one account signed into the shared login.
-     * Panel controllers still use their existing role-specific guard.
+     * Admin PUMK workflows share the Admin TJSL guard.
      */
     public function actingAs($user, $guard = null)
     {
-        foreach (['web', 'admin', 'superadmin', 'pumk'] as $guardName) {
+        foreach (['web', 'admin', 'superadmin'] as $guardName) {
             Auth::guard($guardName)->logout();
         }
         Auth::forgetGuards();

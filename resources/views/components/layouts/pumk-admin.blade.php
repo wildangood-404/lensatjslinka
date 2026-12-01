@@ -1,4 +1,4 @@
-@props(['title' => 'Dashboard Admin PUMK'])
+@props(['title' => 'Dashboard Admin'])
 
 <!doctype html>
 <html lang="id">
@@ -14,20 +14,20 @@
         :root{--pumk-primary:#2653ff;--pumk-ink:#0f172a;--pumk-bg:#f5f5f5;--pumk-border:#e5e7eb}
         *{box-sizing:border-box}.pumk-shell{min-height:100vh;background:var(--pumk-bg);color:var(--pumk-ink);font-family:Poppins,sans-serif}.pumk-header{position:fixed;inset:0 0 auto;z-index:50;height:64px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--pumk-border);background:#fff;padding:0 24px}.pumk-logo{display:block;height:36px;width:auto;max-width:180px;object-fit:contain}.pumk-identity{display:flex;align-items:center;gap:15px}.pumk-greeting{display:inline-block;border:1px solid var(--pumk-ink);border-radius:999px;padding:6px 16px;font-size:14px;white-space:nowrap}.pumk-user-icon{display:grid;width:36px;height:36px;place-items:center}.pumk-user-icon svg{width:31px;height:31px}.pumk-sidebar{position:fixed;top:64px;bottom:0;left:0;z-index:40;width:256px;overflow-y:auto;border-right:1px solid var(--pumk-border);background:#fff;transition:width .2s}.pumk-sidebar nav{padding:16px}.pumk-sidebar a,.pumk-sidebar button{box-sizing:border-box;color:var(--pumk-ink);font:500 15px Poppins,sans-serif;text-decoration:none}.pumk-sidebar a:hover,.pumk-sidebar button:hover,.pumk-sidebar .is-active{background:#f1f1f1}.pumk-sidebar-title{display:flex;height:42px;align-items:center;justify-content:space-between;margin-bottom:7px;font-size:20px;font-weight:700}.pumk-collapse{display:grid;width:42px;height:42px;place-items:center;border:0;background:transparent;cursor:pointer}.pumk-collapse svg,.pumk-nav-link svg,.pumk-menu-button svg{width:24px;height:24px;flex:none}.pumk-nav-link,.pumk-menu-button{display:flex;width:100%;min-height:44px;align-items:center;gap:10px;border:0;border-radius:8px;background:transparent;padding:9px 12px;text-align:left;cursor:pointer}.pumk-menu-button{justify-content:space-between}.pumk-menu-button>span{display:flex;align-items:center;gap:10px}.pumk-chevron{width:16px!important;height:16px!important;transition:transform .2s}.pumk-menu-button[aria-expanded=true] .pumk-chevron{transform:rotate(180deg)}.pumk-submenu{padding-left:34px}.pumk-submenu[hidden]{display:none}.pumk-submenu a{display:block;border-radius:7px;padding:8px 10px}.pumk-logout{margin-top:18px}.pumk-logout button{width:100%;border:0;border-radius:8px;background:transparent;padding:10px 12px;color:#dc2626;text-align:left;cursor:pointer}.pumk-main{min-height:100vh;margin-left:256px;padding:96px 32px 40px;transition:margin-left .2s}.pumk-mobile-toggle,.pumk-overlay{display:none}
         .pumk-shell.is-collapsed .pumk-sidebar{width:74px}.pumk-shell.is-collapsed .pumk-main{margin-left:74px}.pumk-shell.is-collapsed .pumk-sidebar nav{padding:16px 7px}.pumk-shell.is-collapsed .pumk-sidebar-title{justify-content:center}.pumk-shell.is-collapsed .pumk-title-text,.pumk-shell.is-collapsed .pumk-nav-label,.pumk-shell.is-collapsed .pumk-chevron,.pumk-shell.is-collapsed .pumk-submenu,.pumk-shell.is-collapsed .pumk-logout{display:none!important}.pumk-shell.is-collapsed .pumk-nav-link,.pumk-shell.is-collapsed .pumk-menu-button{display:grid;width:58px;height:52px;margin:0 auto 2px;place-items:center;padding:0}.pumk-shell.is-collapsed .pumk-menu-button>span{display:grid;place-items:center}.pumk-shell.is-collapsed .pumk-nav-link svg,.pumk-shell.is-collapsed .pumk-menu-button svg{width:31px;height:31px}
-        .pumk-alert{margin-bottom:18px;border-radius:8px;padding:12px 15px;font-size:13px}.pumk-alert.success{background:#dcfce7;color:#166534}.pumk-alert.error{background:#fee2e2;color:#991b1b}.pumk-page{width:100%;max-width:1100px;margin:0 auto}.pumk-page-title{margin:0;color:#09132a;font-size:34px;line-height:1.2;font-weight:700}.pumk-page-subtitle{margin:7px 0 0;color:#64748b;font-size:14px}.pumk-card{border:1px solid var(--pumk-border);border-radius:11px;background:#fff;box-shadow:0 3px 4px rgba(0,0,0,.14)}.pumk-primary-button,.pumk-secondary-button{display:inline-flex;min-height:42px;align-items:center;justify-content:center;border:0;border-radius:6px;padding:10px 18px;font:600 14px Poppins,sans-serif;text-decoration:none;cursor:pointer}.pumk-primary-button{background:var(--pumk-primary);color:#fff}.pumk-primary-button:hover{background:#163ed8}.pumk-secondary-button{background:#7fa4e4;color:#fff}.pumk-empty{padding:36px 20px;color:#64748b;text-align:center}
+        .pumk-alert{margin-bottom:18px;border-radius:8px;padding:12px 15px;font-size:13px}.pumk-alert.success{background:#dcfce7;color:#166534}.pumk-alert.error{background:#fee2e2;color:#991b1b}.pumk-page{width:100%;max-width:1100px;margin:0 auto}.pumk-page-title{margin:0;color:#09132a;font-size:34px;line-height:1.2;font-weight:700}.pumk-page-subtitle{margin:7px 0 0;color:#64748b;font-size:14px}.pumk-card{border:1px solid var(--pumk-border);border-radius:11px;background:#fff;box-shadow:0 3px 4px rgba(0,0,0,.14)}.pumk-primary-button,.pumk-secondary-button{display:inline-flex;min-height:42px;align-items:center;justify-content:center;border:0;border-radius:6px;padding:10px 18px;font:600 14px Poppins,sans-serif;text-decoration:none;cursor:pointer}.pumk-primary-button{background:var(--pumk-primary);color:#fff}.pumk-primary-button:hover{background:#163ed8}.pumk-secondary-button{background:#7fa4e4;color:#fff}.pumk-empty{padding:36px 20px;color:#64748b;text-align:center}.pumk-partner-logos{display:flex;flex:none;align-items:center;gap:12px}.pumk-partner-logos img{display:block;height:40px;max-width:145px;width:auto;object-fit:contain}.pumk-partner-divider{height:32px;border-right:1px solid #cbd5e1}
         @media(max-width:1023px){.pumk-sidebar{transform:translateX(-100%);transition:transform .2s}.pumk-sidebar.is-open{transform:translateX(0)}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin-left:0;padding:96px 20px 32px}.pumk-mobile-toggle{display:grid;position:fixed;top:76px;left:16px;z-index:45;width:42px;height:42px;place-items:center;border:1px solid var(--pumk-border);border-radius:8px;background:#fff}.pumk-overlay.is-open{display:block;position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.3)}}
-        @media(max-width:620px){.pumk-header{padding:0 16px}.pumk-logo{height:32px;max-width:150px}.pumk-greeting{display:none}.pumk-main,.pumk-shell.is-collapsed .pumk-main{padding:92px 14px 28px}.pumk-page-title{font-size:27px}}
+        @media(max-width:620px){.pumk-header{padding:0 16px}.pumk-logo{height:32px;max-width:150px}.pumk-greeting{display:none}.pumk-main,.pumk-shell.is-collapsed .pumk-main{padding:92px 14px 28px}.pumk-page-title{font-size:27px}.pumk-partner-logos img{height:36px;max-width:110px}.pumk-partner-divider{height:28px}}
     </style>
 </head>
 <body>
-@php($mustChangePassword = auth('pumk')->user()->must_change_password)
+@php($mustChangePassword = auth('admin')->user()->must_change_password)
 <div class="pumk-shell" data-pumk-shell>
     <header class="pumk-header">
-        <a href="{{ route($mustChangePassword ? 'pumk-admin.profile' : 'pumk-admin.home') }}" aria-label="Dashboard Admin PUMK">
+        <a href="{{ route($mustChangePassword ? 'pumk-admin.profile' : 'pumk-admin.home') }}" aria-label="Dashboard Admin">
             <img src="{{ asset('images/LOGO TJSL.png') }}" class="pumk-logo" alt="TJSL INKA">
         </a>
         <div class="pumk-identity">
-            <span class="pumk-greeting">Hi, {{ auth('pumk')->user()->nama_depan ?: auth('pumk')->user()->name }}{{ $mustChangePassword ? ' · Ganti Password' : '' }}</span>
+            <span class="pumk-greeting">Hi, {{ auth('admin')->user()->nama_depan ?: auth('admin')->user()->name }}{{ $mustChangePassword ? ' · Ganti Password' : '' }}</span>
             <a href="{{ route('pumk-admin.profile') }}" class="pumk-user-icon" aria-label="Profil" title="Profil">
                 <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 20.12a7.5 7.5 0 0 1 15 0"/></svg>
             </a>
@@ -41,7 +41,7 @@
     <aside class="pumk-sidebar" data-pumk-sidebar>
         <nav>
             <div class="pumk-sidebar-title">
-                <span class="pumk-title-text">Admin PUMK</span>
+                <span class="pumk-title-text">Admin</span>
                 <button type="button" class="pumk-collapse" data-pumk-collapse aria-label="Perkecil sidebar">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
@@ -54,6 +54,17 @@
             </a>
 
             <div>
+                <button type="button" class="pumk-menu-button" data-pumk-menu aria-expanded="{{ request()->routeIs('admin.programs.*') ? 'true' : 'false' }}">
+                    <span><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M4.5 5.25h4.75A2.75 2.75 0 0 1 12 8v11a2.75 2.75 0 0 0-2.75-2.75H4.5v-11Zm15 0h-4.75A2.75 2.75 0 0 0 12 8v11a2.75 2.75 0 0 1 2.75-2.75h4.75v-11Z"/></svg><span class="pumk-nav-label">Program TJSL</span></span>
+                    <svg class="pumk-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="pumk-submenu" data-pumk-submenu @if(! request()->routeIs('admin.programs.*')) hidden @endif>
+                    <a href="{{ route('admin.programs.index') }}">Status Program</a>
+                    <a href="{{ route('admin.programs.create') }}">Buat Program Baru</a>
+                </div>
+            </div>
+
+            <div>
                 <button type="button" class="pumk-menu-button" data-pumk-menu aria-expanded="{{ request()->routeIs('pumk-admin.umkm-binaan.*', 'pumk-admin.mitra.*') ? 'true' : 'false' }}">
                     <span>
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path d="M5 3.5h14v17H5zM8 7h8M8 11h8M8 15h5"/><path d="M16.5 14v4m-2-2h4"/></svg>
@@ -63,7 +74,7 @@
                 </button>
                 <div class="pumk-submenu" data-pumk-submenu @if(! request()->routeIs('pumk-admin.umkm-binaan.*', 'pumk-admin.mitra.*')) hidden @endif>
                     <a href="{{ route('pumk-admin.umkm-binaan.report-outstanding') }}" class="{{ request()->routeIs('pumk-admin.umkm-binaan.report-outstanding') ? 'is-active' : '' }}">Report Outstanding</a>
-                    <a href="{{ route('pumk-admin.umkm-binaan.index') }}" class="{{ request()->routeIs('pumk-admin.umkm-binaan.index', 'pumk-admin.umkm-binaan.show', 'pumk-admin.mitra.index', 'pumk-admin.mitra.show', 'pumk-admin.mitra.edit') ? 'is-active' : '' }}">Daftar UMKM Binaan</a>
+                    <a href="{{ route('pumk-admin.umkm-binaan.index') }}" class="{{ request()->routeIs('pumk-admin.umkm-binaan.index', 'pumk-admin.umkm-binaan.show', 'pumk-admin.mitra.index', 'pumk-admin.mitra.show', 'pumk-admin.mitra.edit') ? 'is-active' : '' }}">Daftar Mitra Binaan</a>
                 </div>
             </div>
 
@@ -81,6 +92,29 @@
                     <a href="{{ route('pumk-admin.umkm-binaan-bri.index') }}" class="{{ request()->routeIs('pumk-admin.umkm-binaan-bri.index', 'pumk-admin.umkm-binaan-bri.show', 'pumk-admin.umkm-binaan-bri.edit', 'pumk-admin.umkm-binaan-bri.card', 'pumk-admin.umkm-binaan-bri.snapshot.show') ? 'is-active' : '' }}">Daftar UMKM Binaan</a>
                 </div>
             </div>
+
+            <a href="{{ route('admin.external-proposals.index') }}" class="pumk-nav-link {{ request()->routeIs('admin.external-proposals.*') ? 'is-active' : '' }}">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg>
+                <span class="pumk-nav-label">Proposal Eksternal</span>
+            </a>
+
+            <div>
+                <button type="button" class="pumk-menu-button" data-pumk-menu aria-expanded="{{ request()->routeIs('admin.teras.*') ? 'true' : 'false' }}">
+                    <span><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="m4 7 8-4 8 4-8 4-8-4Zm0 0v10l8 4 8-4V7"/></svg><span class="pumk-nav-label">Teras TJSL</span></span>
+                    <svg class="pumk-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="pumk-submenu" data-pumk-submenu @if(! request()->routeIs('admin.teras.*')) hidden @endif>
+                    <a href="{{ route('admin.teras.products.index') }}">Produk</a>
+                    <a href="{{ route('admin.teras.packages.index') }}">Paket</a>
+                </div>
+            </div>
+
+            <a href="{{ route('monitoring.tjsl') }}" class="pumk-nav-link">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M4 5h16v14H4zM7 15l3-3 2 2 4-5 2 2"/></svg><span class="pumk-nav-label">Monitoring</span>
+            </a>
+            <a href="{{ route('admin.news.index') }}" class="pumk-nav-link {{ request()->routeIs('admin.news.*') ? 'is-active' : '' }}">
+                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M4 5h16v14H4zM7 9h10M7 12h10M7 15h6"/></svg><span class="pumk-nav-label">Berita TJSL INKA</span>
+            </a>
 
             @endunless
 

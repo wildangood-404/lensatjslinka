@@ -17,11 +17,14 @@
 
     <style>
         .outstanding-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px}
-        .outstanding-actions{display:flex;gap:10px}
+        .outstanding-header-logos{display:flex;justify-content:flex-end}
         .outstanding-filter{display:block;margin-bottom:20px;padding:16px}
         .outstanding-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
         .outstanding-section{margin-top:24px;overflow:hidden}
         .outstanding-section h2{margin:0;padding:20px 22px 14px;font-size:20px;font-weight:700;color:#0f172a}
+        .outstanding-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 22px 14px}
+        .outstanding-section-heading h2{flex:1 1 220px;padding:0}
+        .outstanding-print-button{flex:none}
         .outstanding-period{margin:0 0 12px;color:#64748b;font-size:12px}
         .outstanding-table-wrap{overflow-x:auto}
         .outstanding-table{width:100%;border-collapse:collapse;font-size:13px}
@@ -37,18 +40,18 @@
         .quality-badge.is-kurang-lancar{background:#fef9c3;color:#854d0e}
         .quality-badge.is-diragukan{background:#ffedd5;color:#9a3412}
         .quality-badge.is-macet{background:#fee2e2;color:#991b1b}
-        @media(max-width:700px){.outstanding-heading{flex-direction:column}.outstanding-actions{width:100%}.outstanding-actions button{width:100%}.outstanding-filter-grid{grid-template-columns:1fr}}
-        @media print{.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.outstanding-actions,.outstanding-filter{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0;padding:0}.pumk-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:avoid;box-shadow:none}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+        @media(max-width:700px){.outstanding-heading{flex-direction:column}.outstanding-header-logos{align-self:flex-end}.outstanding-filter-grid{grid-template-columns:1fr}}
+        @media print{.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.outstanding-print-button,.outstanding-filter{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0;padding:0}.pumk-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:avoid;box-shadow:none}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
     </style>
 
     <div class="pumk-page">
         <div class="outstanding-heading">
             <div>
                 <h1 class="pumk-page-title">{{ $pageTitle }}</h1>
-                <p class="pumk-page-subtitle">Rekapitulasi penyaluran dan outstanding berdasarkan snapshot laporan bulanan UMKM Binaan Via BRI.</p>
+                <p class="pumk-page-subtitle">Rekapitulasi penyaluran dan outstanding berdasarkan unit kerja, Kantor Cabang, sektor, dan kualitas piutang.</p>
             </div>
-            <div class="outstanding-actions">
-                <button type="button" class="pumk-secondary-button" onclick="window.print()">Cetak</button>
+            <div class="outstanding-header-logos">
+                @include('pumk-admin.partials.partner-logos', ['showBri' => true])
             </div>
         </div>
 
@@ -80,13 +83,17 @@
         <p class="outstanding-period">Periode laporan: <strong>{{ $months[$selectedMonth] }} {{ $selectedYear }}</strong></p>
 
         <section class="pumk-card outstanding-section" aria-labelledby="outstanding-region-title">
-            <h2 id="outstanding-region-title">Rekapitulasi Outstanding Berdasarkan Wilayah BRI</h2>
+            <div class="outstanding-section-heading">
+                <h2 id="outstanding-region-title">Rekapitulasi Outstanding Berdasarkan Unit &amp; KC BRI</h2>
+                <button type="button" class="pumk-primary-button outstanding-print-button print:hidden" onclick="window.print()">Cetak</button>
+            </div>
             <div class="outstanding-table-wrap">
                 <table class="outstanding-table">
                     <thead>
                     <tr>
                         <th>No</th>
-                        <th>Wilayah (KC BRI)</th>
+                        <th>Unit BRI</th>
+                        <th>KC BRI</th>
                         <th>Jumlah UMKM</th>
                         <th>Nilai Realisasi (Penyaluran)</th>
                         <th>Outstanding / Piutang</th>
@@ -97,17 +104,18 @@
                         <tr>
                             <td class="center">{{ $loop->iteration }}</td>
                             <td>{{ $row['label'] }}</td>
+                            <td>{{ $row['kc_label'] }}</td>
                             <td class="number">{{ number_format($row['mitra_count'], 0, ',', '.') }}</td>
                             <td class="number">{{ $formatRupiah($row['realization']) }}</td>
                             <td class="number">{{ $formatRupiah($row['outstanding']) }}</td>
                         </tr>
                     @empty
-                        <tr><td class="empty-row" colspan="5">Belum ada data snapshot pada periode ini.</td></tr>
+                        <tr><td class="empty-row" colspan="6">Belum ada data snapshot pada periode ini.</td></tr>
                     @endforelse
                     </tbody>
                     <tfoot>
                     <tr>
-                        <td colspan="2">Total</td>
+                        <td colspan="3">Total</td>
                         <td class="number">{{ number_format($regionTotal['mitra_count'], 0, ',', '.') }}</td>
                         <td class="number">{{ $formatRupiah($regionTotal['realization']) }}</td>
                         <td class="number">{{ $formatRupiah($regionTotal['outstanding']) }}</td>

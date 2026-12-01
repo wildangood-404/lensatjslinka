@@ -2,8 +2,13 @@
 .DS_Store
 .env
 .env.example
+!.env.example
 .env.backup
 .env.production
+/database/*.sqlite
+/database/*.sqlite-journal
+/database/*.sqlite-wal
+/database/*.sqlite-shm
 .phpactor.json
 .phpunit.result.cache
 /.codex

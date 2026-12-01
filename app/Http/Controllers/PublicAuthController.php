@@ -69,7 +69,7 @@ class PublicAuthController extends Controller
 
     private function clearGuards(Request $request): void
     {
-        foreach (['admin', 'superadmin', 'pumk', 'web'] as $guard) {
+        foreach (['admin', 'superadmin', 'web'] as $guard) {
             Auth::guard($guard)->logout();
         }
         $request->session()->invalidate();

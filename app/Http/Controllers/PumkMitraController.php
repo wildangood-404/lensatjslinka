@@ -83,7 +83,7 @@ class PumkMitraController extends Controller
         $this->assertMitraCategory($request, $mitra);
         PumkMitraOwnership::loan($mitra, $pinjaman);
         $data = $request->validate(['reopen_note' => ['required', 'string', 'min:5', 'max:1000']]);
-        $settlement->reopen($mitra->id, $pinjaman->id, $data['reopen_note'], (int) auth('pumk')->id());
+        $settlement->reopen($mitra->id, $pinjaman->id, $data['reopen_note'], (int) auth('admin')->id());
 
         return redirect()->route($this->cardRoute($request), [$mitra, 'pinjaman' => $pinjaman->id])
             ->with('success', 'Pinjaman lama dibuka kembali dengan saldo dan histori yang sama. Tidak ada pinjaman baru.');
@@ -129,7 +129,7 @@ class PumkMitraController extends Controller
         ]);
         $result = $settlement->settle(
             $mitra->id, $pinjaman->id, $data['lunas_note'] ?? null,
-            (int) auth('pumk')->id(),
+            (int) auth('admin')->id(),
         );
 
         return redirect()->route($this->cardRoute($request), [$mitra, 'pinjaman' => $pinjaman->id])

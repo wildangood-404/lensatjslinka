@@ -37,7 +37,7 @@ class PumkLoanCompletionTest extends TestCase
         config()->set('pumk.settlement_tolerance', '10000.00');
         [$admin, $mitra, $pinjaman] = $this->loan(100_000, 10_000);
 
-        $this->actingAs($admin, 'pumk')
+        $this->actingAs($admin, 'admin')
             ->from(route('pumk-admin.mitra.show', $mitra))
             ->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $pinjaman]))
             ->assertRedirect(route('pumk-admin.mitra.show', $mitra))
@@ -53,7 +53,7 @@ class PumkLoanCompletionTest extends TestCase
         [$admin, $mitra, $loan] = $this->loan(100_000, 0);
         $this->payment($loan, $admin, 99_000);
 
-        $this->actingAs($admin, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
+        $this->actingAs($admin, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
             'lunas_note' => '   ',
         ])->assertSessionHasErrors('lunas_note');
         $this->assertSame(PumkPinjaman::STATUS_AKTIF, $loan->fresh()->status);
@@ -85,13 +85,13 @@ class PumkLoanCompletionTest extends TestCase
     {
         config()->set('pumk.settlement_tolerance', '10000.00');
         [$admin, $mitra, $loan] = $this->loan(10_000, 0);
-        $this->actingAs($admin, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
+        $this->actingAs($admin, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
             'lunas_note' => 'Batas disetujui untuk UAT.',
         ])->assertRedirect();
         $this->assertSame('10000.00', $loan->fresh()->lunas_total_saldo);
 
         [$otherAdmin, $otherMitra, $otherLoan] = $this->loan(10_000.01, 0);
-        $this->actingAs($otherAdmin, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$otherMitra, $otherLoan]), [
+        $this->actingAs($otherAdmin, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$otherMitra, $otherLoan]), [
             'lunas_note' => 'Mencoba melebihi batas.',
         ])->assertSessionHasErrors('lunas');
         $this->assertSame(PumkPinjaman::STATUS_AKTIF, $otherLoan->fresh()->status);
@@ -105,7 +105,7 @@ class PumkLoanCompletionTest extends TestCase
         $this->payment($loan, $admin, 105_000);
         $url = route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]);
 
-        $this->actingAs($admin, 'pumk')->post($url, [])->assertSessionHasErrors('lunas_note');
+        $this->actingAs($admin, 'admin')->post($url, [])->assertSessionHasErrors('lunas_note');
         $this->post($url, [
             'lunas_note' => 'Kelebihan bayar diperiksa.',
         ])->assertRedirect();
@@ -125,7 +125,7 @@ class PumkLoanCompletionTest extends TestCase
             'pokok' => 0, 'bunga' => 100_000, 'created_by' => $admin->id,
         ]);
 
-        $this->actingAs($admin, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
+        $this->actingAs($admin, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
             'lunas_note' => 'Perlu pemeriksaan alokasi.',
         ])->assertSessionHasNoErrors();
         $this->assertSame(PumkPinjaman::STATUS_LUNAS, $loan->fresh()->status);
@@ -154,7 +154,7 @@ class PumkLoanCompletionTest extends TestCase
             'created_by' => $admin->id,
         ]);
 
-        $this->actingAs($admin, 'pumk')
+        $this->actingAs($admin, 'admin')
             ->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $pinjaman]), ['lunas_note' => 'Pelunasan pengujian'])
             ->assertRedirect(route('pumk-admin.mitra.show', [$mitra, 'pinjaman' => $pinjaman->id]));
 
@@ -189,9 +189,9 @@ class PumkLoanCompletionTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($admin, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $first]))->assertRedirect();
+        $this->actingAs($admin, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $first]))->assertRedirect();
         $this->assertTrue($mitra->fresh()->is_active);
-        $this->actingAs($admin, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $second]))->assertRedirect();
+        $this->actingAs($admin, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $second]))->assertRedirect();
         $this->assertFalse($mitra->fresh()->is_active);
 
         $super = User::factory()->create([
@@ -204,7 +204,7 @@ class PumkLoanCompletionTest extends TestCase
             ->assertOk()->assertSee('Lunas / Arsip')->assertDontSee('Tambah Angsuran');
         $this->get(route('superadmin.pumk.kartu.excel', [$mitra, $second]))->assertOk();
 
-        $this->actingAs($admin, 'pumk')->put(route('pumk-admin.mitra.update', $mitra), [
+        $this->actingAs($admin, 'admin')->put(route('pumk-admin.mitra.update', $mitra), [
             'nama_mitra' => 'Mitra Selesai', 'new_loan' => '1',
             'tanggal_pencairan' => '2027-01-10', 'pinjaman_pokok' => 50_000, 'pinjaman_bunga' => 5_000,
         ])->assertSessionHasErrors('new_loan');
@@ -217,7 +217,7 @@ class PumkLoanCompletionTest extends TestCase
     private function loan(float $principal, float $interest): array
     {
         $admin = User::factory()->create([
-            'role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
+            'role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false,
         ]);
         $mitra = PumkMitra::create([
             'nama_mitra' => 'Mitra Selesai',

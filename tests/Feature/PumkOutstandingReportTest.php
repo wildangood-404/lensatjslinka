@@ -2,15 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Models\PumkMitra;
-use App\Models\PumkPinjaman;
 use App\Models\PumkBriFasilitas;
 use App\Models\PumkBriMitra;
 use App\Models\PumkBriSnapshotBulanan;
+use App\Models\PumkMitra;
+use App\Models\PumkPinjaman;
 use App\Models\PumkSektorUsaha;
 use App\Models\PumkWilayah;
-use App\Services\Pumk\PumkLoanSnapshotService;
 use App\Models\User;
+use App\Services\Pumk\PumkLoanSnapshotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -21,7 +21,7 @@ class PumkOutstandingReportTest extends TestCase
 
     public function test_report_groups_current_balances_and_counts_distinct_mitra(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $west = PumkWilayah::create(['nama' => 'Wilayah Barat', 'slug' => 'wilayah-barat']);
         $east = PumkWilayah::create(['nama' => 'Wilayah Timur', 'slug' => 'wilayah-timur']);
@@ -40,11 +40,23 @@ class PumkOutstandingReportTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Report Outstanding UMKM Binaan')
+            ->assertSee('images/logo/inka.png')
+            ->assertDontSee('images/logo/Logo BRI.png')
             ->assertSee('Rekapitulasi Outstanding Berdasarkan Wilayah')
             ->assertSee('Rekapitulasi Outstanding Berdasarkan Sektor Usaha')
             ->assertSee('Rekapitulasi Kualitas Piutang')
             ->assertSee('colspan="3"', false)
             ->assertSee('Cetak');
+        $content = $response->getContent();
+        $this->assertStringContainsString('<div class="outstanding-header-logos">', $content);
+        $this->assertStringContainsString('class="pumk-primary-button outstanding-print-button print:hidden"', $content);
+        $this->assertStringContainsString('.outstanding-print-button{display:none!important}', $content);
+        $headerStart = strpos($content, '<div class="outstanding-heading">');
+        $tableSectionStart = strpos($content, '<section class="pumk-card outstanding-section"');
+        $this->assertNotFalse($headerStart);
+        $this->assertNotFalse($tableSectionStart);
+        $this->assertStringNotContainsString('Cetak', substr($content, $headerStart, $tableSectionStart - $headerStart));
+        $this->assertFirstTablePrintButtonFollowsHeading($content, 'Rekapitulasi Outstanding Berdasarkan Wilayah');
 
         $response->assertViewHas('regionRows', function (array $rows): bool {
             $west = collect($rows)->firstWhere('label', 'Wilayah Barat');
@@ -71,7 +83,7 @@ class PumkOutstandingReportTest extends TestCase
 
     public function test_bri_report_uses_latest_snapshot_period_and_aggregates_all_five_column_tables(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $first = $this->briSnapshot('Mitra BRI A', 'BRI Unit Madiun', 'Perdagangan', 'Lancar', 100, 50, 1, 2026);
         $this->briSnapshot('Mitra BRI A', 'BRI Unit Madiun', 'Perdagangan', 'Lancar', 1000, 800, 2, 2026, $first);
@@ -87,20 +99,31 @@ class PumkOutstandingReportTest extends TestCase
         $response = $this->get(route('pumk-admin.umkm-binaan-bri.report-outstanding'));
         $response->assertOk()
             ->assertSee('Februari 2026')
-            ->assertSee('Wilayah (KC BRI)')
+            ->assertSee('Rekapitulasi Outstanding Berdasarkan Unit &amp; KC BRI', false)
+            ->assertSee('outstanding-header-logos', false)
+            ->assertSee('class="pumk-primary-button outstanding-print-button print:hidden"', false)
+            ->assertSee('.outstanding-print-button,.outstanding-filter{display:none!important}', false)
+            ->assertSee('Unit BRI')
+            ->assertSee('KC BRI')
             ->assertSee('Nilai Realisasi (Penyaluran)')
             ->assertSee('BRI Unit Madiun')
             ->assertSee('Perdagangan')
             ->assertDontSee('Mitra BRI Lama')
             ->assertDontSee('Bermasalah');
 
+        $this->assertFirstTablePrintButtonFollowsHeading(
+            $response->getContent(),
+            'Rekapitulasi Outstanding Berdasarkan Unit &amp; KC BRI'
+        );
+
         preg_match_all('/<th\b/', $response->getContent(), $headers);
-        $this->assertCount(15, $headers[0]);
+        $this->assertCount(16, $headers[0]);
 
         $response->assertViewHas('regionRows', function (array $rows): bool {
             $madiun = collect($rows)->firstWhere('label', 'BRI Unit Madiun');
 
-            return $madiun['mitra_count'] === 2
+            return $madiun['kc_label'] === 'KC Madiun'
+                && $madiun['mitra_count'] === 2
                 && $madiun['realization'] === '3500.00'
                 && $madiun['outstanding'] === '2200.00';
         });
@@ -132,9 +155,46 @@ class PumkOutstandingReportTest extends TestCase
                 && $total['outstanding'] === '50.00');
     }
 
+    public function test_bri_unit_report_resolves_kc_falls_back_to_regency_and_sorts_by_kc_then_unit(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $this->briSnapshot('Mitra Kartoharjo', 'BRI Unit Kartoharjo', 'Perdagangan', 'Lancar', 100, 50, 2, 2026, regency: 'Kota Madiun');
+        $this->briSnapshot('Mitra Mejayan', 'BRI Unit Mejayan', 'Perdagangan', 'Lancar', 200, 150, 2, 2026, regency: 'Kab. Madiun');
+        $this->briSnapshot('Mitra Babadan', 'BRI Unit Babadan', 'Jasa', 'Lancar', 300, 250, 2, 2026, regency: 'Kab. Ponorogo');
+        $this->briSnapshot('Mitra Banyuwangi', 'BRI Unit Banyuwangi', 'Jasa', 'Lancar', 400, 350, 2, 2026, regency: 'Kab. Banyuwangi');
+        $this->briSnapshot('Mitra Fallback', 'BRI Unit Umum', 'Jasa', 'Lancar', 500, 450, 2, 2026, regency: 'Kabupaten Jember');
+        $this->briSnapshot('Mitra Kode Unit', 'BRI Unit Umum', 'Jasa', 'Lancar', 600, 550, 2, 2026, regency: 'Kabupaten Jember', kodeUnit: 'unit-ngawi-01');
+
+        $this->get(route('pumk-admin.umkm-binaan-bri.report-outstanding'))
+            ->assertOk()
+            ->assertViewHas('regionRows', function (array $rows): bool {
+                return array_column($rows, 'kc_label') === [
+                    'Kabupaten Jember',
+                    'KC Banyuwangi',
+                    'KC Madiun',
+                    'KC Madiun',
+                    'KC Ngawi',
+                    'KC Ponorogo',
+                ]
+                    && array_column($rows, 'label') === [
+                        'BRI Unit Umum',
+                        'BRI Unit Banyuwangi',
+                        'BRI Unit Kartoharjo',
+                        'BRI Unit Mejayan',
+                        'BRI Unit Umum',
+                        'BRI Unit Babadan',
+                    ];
+            })
+            ->assertSee('colspan="3"', false)
+            ->assertViewHas('regionTotal', fn (array $total): bool => $total['mitra_count'] === 6
+                && $total['realization'] === '2100.00'
+                && $total['outstanding'] === '1800.00');
+    }
+
     public function test_bermasalah_remains_a_quality_bucket_for_regular_outstanding_reports(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         $region = PumkWilayah::create(['nama' => 'Wilayah Bermasalah', 'slug' => 'wilayah-bermasalah']);
         $sector = PumkSektorUsaha::create(['nama' => 'Sektor Bermasalah', 'slug' => 'sektor-bermasalah']);
@@ -161,7 +221,7 @@ class PumkOutstandingReportTest extends TestCase
 
     public function test_umkm_binaan_list_alias_preserves_existing_mitra_route_and_dashboard_links(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
 
         [$region, $sector] = [
             PumkWilayah::create(['nama' => 'Wilayah Profil', 'slug' => 'wilayah-profil']),
@@ -175,14 +235,19 @@ class PumkOutstandingReportTest extends TestCase
 
         $this->get($newListUrl)
             ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertDontSee('images/logo/Logo BRI.png')
             ->assertSee('Daftar UMKM Binaan')
-            ->assertSee('+ Tambah UMKM Binaan')
+            ->assertSee('+ Tambah Mitra Binaan')
+            ->assertSee('href="'.route('pumk-admin.mitra.create').'"', false)
             ->assertSee('placeholder="Cari wilayah mitra"', false)
             ->assertSee('grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4')
             ->assertSee('placeholder="Masukkan nama mitra"', false)
             ->assertSee('href="'.$profileUrl.'"', false);
         $this->get($profileUrl)
             ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertDontSee('images/logo/Logo BRI.png')
             ->assertSee('Profil UMKM Binaan')
             ->assertSee('Mitra Profil')
             ->assertSee('Sektor Profil')
@@ -194,6 +259,7 @@ class PumkOutstandingReportTest extends TestCase
             ->assertSee('UMKM Binaan')
             ->assertSee('Report Outstanding')
             ->assertSee('Daftar UMKM Binaan')
+            ->assertDontSee('href="'.route('pumk-admin.mitra.create').'"', false)
             ->assertSee('href="'.$newListUrl.'"', false)
             ->assertSee('Lihat Daftar Mitra')
             ->assertSee('Tambah Mitra Binaan');
@@ -203,7 +269,7 @@ class PumkOutstandingReportTest extends TestCase
     private function pumkAdmin(): User
     {
         return User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_admin' => true,
             'is_active' => true,
             'must_change_password' => false,
@@ -298,6 +364,23 @@ class PumkOutstandingReportTest extends TestCase
         return $loan;
     }
 
+    private function assertFirstTablePrintButtonFollowsHeading(string $content, string $title): void
+    {
+        $start = strpos($content, '<div class="outstanding-section-heading">');
+        $this->assertNotFalse($start);
+
+        $end = strpos($content, '</div>', $start);
+        $this->assertNotFalse($end);
+
+        $heading = substr($content, $start, $end - $start);
+        $titlePosition = strpos($heading, $title);
+        $buttonPosition = strpos($heading, 'outstanding-print-button');
+
+        $this->assertNotFalse($titlePosition);
+        $this->assertNotFalse($buttonPosition);
+        $this->assertTrue($titlePosition < $buttonPosition);
+    }
+
     private function briSnapshot(
         string $mitraName,
         string $unit,
@@ -308,6 +391,8 @@ class PumkOutstandingReportTest extends TestCase
         int $month,
         int $year,
         ?PumkBriMitra $mitra = null,
+        ?string $regency = null,
+        ?string $kodeUnit = null,
     ): PumkBriMitra {
         $mitra ??= PumkBriMitra::create([
             'nama_mitra' => $mitraName,
@@ -334,9 +419,10 @@ class PumkOutstandingReportTest extends TestCase
             'source_sheet' => 'test',
             'source_row' => 2,
             'nama_mitra_binaan' => $mitraName,
+            'kode_unit' => $kodeUnit,
             'bri_unit' => $unit,
             'provinsi' => 'Jawa Timur',
-            'kabupaten_kota' => $unit === 'BRI Unit Ngawi' ? 'Ngawi' : 'Kota Madiun',
+            'kabupaten_kota' => $regency ?? ($unit === 'BRI Unit Ngawi' ? 'Ngawi' : 'Kota Madiun'),
             'sektor_ekonomi_bumn' => $sector,
             'jumlah_realisasi' => $realization,
             'outstanding' => $outstanding,

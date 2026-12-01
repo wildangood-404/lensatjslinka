@@ -58,6 +58,8 @@ class TjslStatusFilterTest extends TestCase
         $base = $this->actingAs($this->admin, 'admin')->get(route('admin.programs.index'));
         $base->assertOk()
             ->assertSee('Semua Status Aktif')
+            ->assertSee('href="'.route('pumk-admin.umkm-binaan.index').'"', false)
+            ->assertDontSee('href="'.route('pumk-admin.mitra.create').'"', false)
             ->assertSee('Menunggu Review Pengajuan Proposal Program')
             ->assertSee('Tertunda')
             ->assertSee('Pelaksanaan')
@@ -69,7 +71,7 @@ class TjslStatusFilterTest extends TestCase
             ->assertSee('text-red-600', false)
             ->assertSee('text-emerald-600', false)
             ->assertSee('text-slate-700', false)
-            ->assertSee('bg-white text-amber-600 hover:bg-amber-50 border border-white', false)
+            ->assertSee('bg-white hover:bg-slate-50 border border-slate-300 text-slate-700', false)
             ->assertSee('bg-white text-emerald-600 hover:bg-emerald-50 border border-white', false)
             ->assertSee('bg-white text-orange-700 hover:bg-orange-50 border border-white', false);
 
@@ -127,16 +129,23 @@ class TjslStatusFilterTest extends TestCase
             ->assertSee('Mitra Eksternal')
             ->assertSee('Pilar: Sosial')
             ->assertSee('Pilar: Ekonomi')
-            ->assertSee('bg-blue-600', false)
-            ->assertSee('bg-amber-500', false)
-            ->assertSee('bg-emerald-600', false)
-            ->assertSee('bg-red-600', false)
+            ->assertSee('bg-sky-50 border border-sky-200 border-l-4 border-l-sky-500 text-slate-800', false)
+            ->assertSee('bg-amber-50 border border-amber-200 border-l-4 border-l-amber-500 text-slate-800', false)
+            ->assertSee('bg-emerald-50 border border-emerald-200 border-l-4 border-l-emerald-500 text-slate-800', false)
+            ->assertSee('bg-rose-50 border border-rose-200 border-l-4 border-l-rose-500 text-slate-800', false)
+            ->assertSee('bg-sky-100 text-sky-700', false)
+            ->assertSee('bg-amber-100 text-amber-800', false)
+            ->assertSee('bg-emerald-100 text-emerald-700', false)
+            ->assertSee('bg-rose-100 text-rose-700', false)
+            ->assertSee('text-lg font-bold text-slate-900 leading-tight', false)
+            ->assertSee('text-sm text-slate-600 font-medium', false)
+            ->assertSee('text-xs text-slate-600 font-medium whitespace-nowrap', false)
             ->assertSee('submission-status-program-card', false)
             ->assertSee('flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-xl p-5 sm:p-6', false)
             ->assertSee('flex-1 min-w-0 space-y-1.5', false)
             ->assertSee('flex flex-col items-start md:items-end gap-2 shrink-0', false)
             ->assertSee('min-w-[180px] items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold', false)
-            ->assertSee('text-blue-600 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold shadow-xs whitespace-nowrap', false)
+            ->assertSee('rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs', false)
             ->assertSee('bg-white text-emerald-600 hover:bg-emerald-50 border border-white', false)
             ->assertSee($programs[1]->updated_at->format('H.i d/m/Y'))
             ->assertSee(route('admin.programs.show', $programs[1]), false);
@@ -144,12 +153,15 @@ class TjslStatusFilterTest extends TestCase
         $adminList->assertSeeInOrder([
             'submission-status-program-card',
             'Lanjutkan Pengisian',
-            'text-xs text-white/90 font-medium whitespace-nowrap',
+            'text-xs text-slate-600 font-medium whitespace-nowrap',
         ]);
 
         $superAdminList = $this->actingAs($this->superAdmin, 'superadmin')->get(route('superadmin.programs.index'));
         $superAdminList->assertOk()
             ->assertSee('Mitra Eksternal')
+            ->assertSee('bg-sky-50 border border-sky-200 border-l-4 border-l-sky-500 text-slate-800', false)
+            ->assertSee('bg-sky-100 text-sky-700', false)
+            ->assertSee('text-slate-700 shadow-xs', false)
             ->assertSee(route('superadmin.programs.show', $programs[1]), false);
     }
 

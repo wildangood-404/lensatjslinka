@@ -12,12 +12,11 @@ class EnsureAdminPasswordChanged
     {
         $user = $request->user();
         $role = $user?->role ?? ($user?->is_admin ? 'admin' : null);
-        abort_unless($user && in_array($role, ['admin', 'super_admin', 'pumk_admin'], true), 403);
+        abort_unless($user && in_array($role, ['admin', 'super_admin'], true), 403);
 
         if ($user->must_change_password) {
             $prefix = match ($role) {
                 'super_admin' => 'superadmin',
-                'pumk_admin' => 'pumk-admin',
                 default => 'admin',
             };
 

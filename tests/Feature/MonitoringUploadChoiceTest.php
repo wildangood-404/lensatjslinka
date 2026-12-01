@@ -28,10 +28,10 @@ class MonitoringUploadChoiceTest extends TestCase
         parent::setUp();
 
         $this->actingAs(User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_active' => true,
             'must_change_password' => false,
-        ]), 'pumk');
+        ]), 'admin');
     }
 
     public function test_type_and_file_are_required_and_unknown_type_cannot_write(): void
@@ -91,7 +91,7 @@ class MonitoringUploadChoiceTest extends TestCase
         $this->assertSame('750.00', $pillar->fresh()->dashboard_realisasi_anggaran);
         $this->assertSame('100.00', PumkBriRingkasan::firstOrFail()->rka_tahun_ini);
         $this->assertDatabaseCount('pumk_bri_snapshot_bulanan', 0);
-        $this->assertDatabaseHas('pumk_activity_logs', ['module' => 'tjsl', 'actor_role' => 'pumk_admin']);
+        $this->assertDatabaseHas('pumk_activity_logs', ['module' => 'tjsl', 'actor_role' => 'admin']);
     }
 
     public function test_tjsl_partial_rows_are_reported_without_rolling_back_valid_row(): void
@@ -136,7 +136,7 @@ class MonitoringUploadChoiceTest extends TestCase
         $this->assertDatabaseCount('pumk_bri_rka_tahunan', 0);
         $this->assertDatabaseCount('pumk_bri_penyaluran_bulanan', 0);
         $this->assertDatabaseCount('pumk_mitra', 0);
-        $this->assertDatabaseHas('pumk_activity_logs', ['module' => 'pumk_bri', 'actor_role' => 'pumk_admin']);
+        $this->assertDatabaseHas('pumk_activity_logs', ['module' => 'pumk_bri', 'actor_role' => 'admin']);
     }
 
     public function test_wrong_choice_and_wrong_headers_reject_before_status_sync(): void

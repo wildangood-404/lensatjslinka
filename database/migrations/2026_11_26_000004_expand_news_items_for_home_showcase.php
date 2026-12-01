@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('news_items', function (Blueprint $table): void {
-            $table->string('caption', 180)->nullable()->after('title');
+            $table->string('caption', 255)->nullable()->after('title');
             $table->longText('content')->nullable()->after('caption');
             $table->string('status', 20)->default('published')->after('published_date')->index();
             $table->string('image_path')->nullable()->change();

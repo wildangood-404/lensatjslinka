@@ -94,28 +94,28 @@ final class PumkUmkmBinaanImportService
 
                     $mitra = PumkMitra::query()->create($this->input->mitraPayload($data) + [
                         'kategori_binaan' => $sourceCategory,
-                        'source_key' => hash('sha256', 'umkm-import|'.auth('pumk')->id().'|'.$sourceRow['row'].'|'.Str::uuid()),
-                        'created_by' => auth('pumk')->id(),
+                        'source_key' => hash('sha256', 'umkm-import|'.auth('admin')->id().'|'.$sourceRow['row'].'|'.Str::uuid()),
+                        'created_by' => auth('admin')->id(),
                         'is_active' => true,
                     ]);
                     $loan = $mitra->pinjaman()->create($this->input->pinjamanPayload($data) + [
                         'source_key' => hash('sha256', 'umkm-import-loan|'.$mitra->id.'|'.Str::uuid()),
-                        'created_by' => auth('pumk')->id(),
+                        'created_by' => auth('admin')->id(),
                         'status' => PumkPinjaman::STATUS_AKTIF,
                         'is_active' => true,
                     ]);
                     $this->snapshots->saveImported($loan, $data);
                     $effective = CarbonImmutable::now('Asia/Jakarta');
                     $sourceRef = 'umkm-import:'.Str::uuid();
-                    $this->classifications->record($mitra, null, 'sektor', $mitra->sektor_sumber, $effective, 'import', $sourceRef, auth('pumk')->id());
-                    $this->classifications->record($mitra, null, 'wilayah', $mitra->wilayah_sumber, $effective, 'import', $sourceRef, auth('pumk')->id());
-                    $this->classifications->record(null, $loan, 'kolektibilitas', $loan->kolektibilitas, $effective, 'import', $sourceRef, auth('pumk')->id());
+                    $this->classifications->record($mitra, null, 'sektor', $mitra->sektor_sumber, $effective, 'import', $sourceRef, auth('admin')->id());
+                    $this->classifications->record($mitra, null, 'wilayah', $mitra->wilayah_sumber, $effective, 'import', $sourceRef, auth('admin')->id());
+                    $this->classifications->record(null, $loan, 'kolektibilitas', $loan->kolektibilitas, $effective, 'import', $sourceRef, auth('admin')->id());
                     if (($data['status_pinjaman'] ?? 'aktif') === 'lunas') {
                         $this->settlement->settle(
                             $mitra->id,
                             $loan->id,
                             'Ditandai lunas saat impor UMKM binaan.',
-                            (int) auth('pumk')->id(),
+                            (int) auth('admin')->id(),
                         );
                     }
                     $this->activity->record('import_umkm_binaan', 'pumk_internal', 'Mengimpor data UMKM binaan dari Excel/CSV.', $loan, metadata: [

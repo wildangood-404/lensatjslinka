@@ -15,13 +15,6 @@
         'completed', 'selesai' => 'completed',
         default => 'draft',
     };
-    $programCardTextClass = match ($statusColor) {
-        'approved' => 'text-blue-600',
-        'completed' => 'text-emerald-600',
-        'waiting', 'revision' => 'text-amber-600',
-        'rejected' => 'text-red-600',
-        default => 'text-slate-700',
-    };
     $statusLabel = [
         'draft' => 'Draft',
         'pending_fase1' => 'Waiting',
@@ -47,7 +40,7 @@
         'ditolak' => 'Ditolak',
     ][$visualStatus] ?? ucfirst(str_replace('_', ' ', $visualStatus));
 @endphp
-<span class="submission-status-badge{{ $programCard ? ' submission-status-program-card submission-status-'.$statusColor.' '.$programCardTextClass.' inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold shadow-xs whitespace-nowrap' : ' submission-status-'.$statusColor }}" data-status="{{ $statusValue }}">
+<span class="submission-status-badge{{ $programCard ? ' submission-status-program-card submission-status-'.$statusColor.' inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs whitespace-nowrap' : ' submission-status-'.$statusColor }}" data-status="{{ $statusValue }}">
     <span>{{ $statusLabel }}</span>
     @switch($visualStatus)
         @case('draft')

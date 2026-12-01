@@ -16,7 +16,7 @@ class SuperAdminPumkMonitoringTest extends TestCase
     public function test_super_admin_can_monitor_pumk_without_sensitive_identity_or_write_actions(): void
     {
         $super = User::factory()->create(['role' => 'super_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
-        $pumk = User::factory()->create(['role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
+        $pumk = User::factory()->create(['role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
         $mitra = PumkMitra::create([
             'nama_mitra' => 'Mitra Pantau', 'source_key' => hash('sha256', 'mitra-pantau'),
             'no_ktp_encrypted' => '1234567890123456', 'no_telepon_encrypted' => '08123456789',
@@ -34,7 +34,7 @@ class SuperAdminPumkMonitoringTest extends TestCase
 
         $this->actingAs($super, 'superadmin')
             ->get(route('superadmin.pumk.index'))
-            ->assertOk()->assertSee('Monitoring Admin PUMK')->assertSee('Mitra Pantau');
+            ->assertOk()->assertSee('Monitoring PUMK')->assertSee('Mitra Pantau');
 
         $this->get(route('superadmin.pumk.mitra'))
             ->assertOk()->assertSee('Mitra Pantau')->assertDontSee('1234567890123456');
@@ -50,7 +50,7 @@ class SuperAdminPumkMonitoringTest extends TestCase
 
     public function test_other_roles_cannot_open_super_admin_pumk_monitoring(): void
     {
-        $pumk = User::factory()->create(['role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true]);
+        $pumk = User::factory()->create(['role' => 'admin', 'is_admin' => true, 'is_active' => true]);
         $this->actingAs($pumk, 'web')->get(route('superadmin.pumk.index'))->assertForbidden();
     }
 

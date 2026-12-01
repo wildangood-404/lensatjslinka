@@ -42,7 +42,7 @@ class PumkReferenceSeeder extends Seeder
         // Seeder versi awal pernah membuat enam nama sektor tanpa prefix
         // "Industri -". Record tersebut tidak dipakai workbook. Pertahankan
         // untuk jejak referensi, tetapi sembunyikan dari pilihan form agar
-        // Admin PUMK hanya melihat 11 kategori sumber yang benar.
+        // PUMK reports use the same validated source categories.
         PumkSektorUsaha::query()
             ->whereNotIn('slug', $activeSlugs)
             ->whereDoesntHave('mitra')

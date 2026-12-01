@@ -484,7 +484,7 @@ class PumkInternalMonitoringYearTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-09-28 18:00:00', 'Asia/Jakarta'));
         config()->set('pumk.settlement_tolerance', '10000.00');
         $loan = $this->loan('2026-01-01', 5_000, 0);
-        $user = User::factory()->create(['role' => 'pumk_admin', 'is_active' => true, 'must_change_password' => false]);
+        $user = User::factory()->create(['role' => 'admin', 'is_active' => true, 'must_change_password' => false]);
         app(PumkLoanSettlementService::class)->settle($loan->mitra_id, $loan->id, 'Selisih diperiksa.', $user->id);
 
         $service = app(PumkInternalMonitoringService::class);

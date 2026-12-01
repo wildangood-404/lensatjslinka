@@ -106,6 +106,9 @@
                 <h1 class="pumk-page-title">{{ $archiveEdit ? 'Edit Arsip dan Dokumen' : ($editing ? 'Edit '.$binaanLabel : 'Tambah '.$binaanLabel) }}</h1>
                 <p class="pumk-page-subtitle">Data tersimpan langsung tanpa alur approval. Kolom bertanda * wajib diisi.</p>
             </div>
+            <div class="pumk-page-header-actions">
+                @include('pumk-admin.partials.partner-logos', ['showBri' => request()->routeIs('pumk-admin.umkm-binaan-bri.*')])
+            </div>
         </div>
 
         @if($errors->any())

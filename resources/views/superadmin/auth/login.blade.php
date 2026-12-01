@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Login Super Admin — LENSA TJSL INKA</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
+        [x-cloak] { display: none !important; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: Poppins, sans-serif; }
         .login {
@@ -45,6 +47,25 @@
             border-radius: 999px;
             font: inherit;
         }
+        .field-password { position: relative; display: block; margin-top: 4px; }
+        .field-password input { margin-top: 0; padding-right: 52px; }
+        .field-password button {
+            position: absolute;
+            top: 50%;
+            right: 9px;
+            display: grid;
+            width: 36px;
+            height: 36px;
+            place-items: center;
+            transform: translateY(-50%);
+            border: 0;
+            border-radius: 50%;
+            background: transparent;
+            color: #475569;
+            cursor: pointer;
+        }
+        .field-password button:hover { color: #111827; }
+        .field-password svg { width: 20px; height: 20px; }
         .login-button {
             display: block;
             margin: 25px auto 0;
@@ -72,10 +93,23 @@
                     Username
                     <input name="username" value="{{ old('username') }}" required autofocus autocomplete="username">
                 </label>
-                <label class="field">
-                    Password
-                    <input type="password" name="password" required autocomplete="current-password">
-                </label>
+                <div class="field">
+                    <label for="password">Password</label>
+                    <span class="field-password" x-data="{ showPassword: false }">
+                        <input id="password" type="password" :type="showPassword ? 'text' : 'password'" name="password" required autocomplete="current-password">
+                        <button
+                            type="button"
+                            data-password-toggle
+                            @click="showPassword = !showPassword"
+                            :aria-label="showPassword ? 'Sembunyikan password' : 'Lihat password'"
+                            :title="showPassword ? 'Sembunyikan password' : 'Lihat password'"
+                            :aria-pressed="showPassword"
+                        >
+                            <svg x-cloak x-show="!showPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.75"/></svg>
+                            <svg x-cloak x-show="showPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.9 10.9 0 0 1 12 5c6 0 9.5 7 9.5 7a16 16 0 0 1-3.2 4.1M6.6 6.6C4.4 8.1 2.9 10.1 2 12c0 0 3.5 7 10 7 1 0 2-.2 2.9-.6"/></svg>
+                        </button>
+                    </span>
+                </div>
                 @if ($errors->any())
                     <p class="error">{{ $errors->first() }}</p>
                 @endif

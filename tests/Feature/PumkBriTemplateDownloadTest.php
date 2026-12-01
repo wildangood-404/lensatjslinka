@@ -27,8 +27,8 @@ class PumkBriTemplateDownloadTest extends TestCase
         parent::setUp();
 
         $this->actingAs(User::factory()->create([
-            'role' => 'pumk_admin', 'is_active' => true, 'must_change_password' => false,
-        ]), 'pumk');
+            'role' => 'admin', 'is_active' => true, 'must_change_password' => false,
+        ]), 'admin');
     }
 
     public function test_admin_can_download_real_empty_template_without_changing_business_data(): void
@@ -72,16 +72,16 @@ class PumkBriTemplateDownloadTest extends TestCase
         }
     }
 
-    public function test_download_is_not_public_or_available_to_another_role(): void
+    public function test_download_is_not_public_and_is_available_to_admin_tjsl(): void
     {
         auth('web')->logout();
-        auth('pumk')->logout();
+        auth('admin')->logout();
         $this->get(self::DOWNLOAD_URL)->assertRedirect();
 
         $this->actingAs(User::factory()->create([
             'role' => 'admin', 'is_active' => true, 'must_change_password' => false,
-        ]), 'pumk');
-        $this->get(self::DOWNLOAD_URL)->assertRedirect();
+        ]), 'admin');
+        $this->get(self::DOWNLOAD_URL)->assertOk();
     }
 
     public function test_button_only_appears_for_bri_selection_including_validation_retry(): void

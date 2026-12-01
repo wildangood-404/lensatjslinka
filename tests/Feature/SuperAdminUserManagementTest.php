@@ -11,11 +11,11 @@ class SuperAdminUserManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_user_index_lists_tjsl_and_pumk_admin_accounts_but_not_super_admins(): void
+    public function test_user_index_lists_admin_accounts_but_not_super_admins(): void
     {
         $superAdmin = $this->superAdmin();
         $this->adminAccount('admin', 'admin-tjsl-list');
-        $this->adminAccount('pumk_admin', 'admin-pumk-list');
+        $this->adminAccount('admin', 'admin-pumk-list');
 
         $this->actingAs($superAdmin, 'superadmin')
             ->get(route('superadmin.users.index'))
@@ -23,15 +23,15 @@ class SuperAdminUserManagementTest extends TestCase
             ->assertSee('admin-tjsl-list')
             ->assertSee('admin-pumk-list')
             ->assertSee('Admin TJSL')
-            ->assertSee('Admin PUMK')
+            ->assertDontSee('Admin PUMK')
             ->assertDontSee($superAdmin->username);
     }
 
-    public function test_super_admin_can_create_a_pumk_admin_account(): void
+    public function test_super_admin_can_create_an_admin_tjsl_account(): void
     {
         $response = $this->actingAs($this->superAdmin(), 'superadmin')
             ->post(route('superadmin.users.store'), $this->payload([
-                'role' => 'pumk_admin',
+                'role' => 'admin',
                 'username' => 'pumk-baru',
                 'email' => 'pumk-baru@example.test',
                 'password' => 'PasswordPumk2026',
@@ -40,23 +40,22 @@ class SuperAdminUserManagementTest extends TestCase
         $response->assertRedirect(route('superadmin.users.index'));
 
         $account = User::where('username', 'pumk-baru')->firstOrFail();
-        $this->assertSame('pumk_admin', $account->role);
+        $this->assertSame('admin', $account->role);
         $this->assertTrue($account->is_admin);
         $this->assertTrue($account->is_active);
         $this->assertTrue($account->must_change_password);
         $this->assertTrue(Hash::check('PasswordPumk2026', $account->password));
     }
 
-    public function test_create_form_offers_super_admin_but_edit_form_only_offers_managed_account_types(): void
+    public function test_create_and_edit_forms_offer_only_the_two_active_roles(): void
     {
         $superAdmin = $this->superAdmin();
-        $pumkAdmin = $this->adminAccount('pumk_admin', 'pumk-form');
+        $pumkAdmin = $this->adminAccount('admin', 'pumk-form');
 
         $this->actingAs($superAdmin, 'superadmin')
             ->get(route('superadmin.users.create'))
             ->assertOk()
             ->assertSee('value="admin"', false)
-            ->assertSee('value="pumk_admin"', false)
             ->assertSee('value="super_admin"', false)
             ->assertSee('Password Sementara')
             ->assertSee('data-password-toggle', false)
@@ -64,19 +63,20 @@ class SuperAdminUserManagementTest extends TestCase
 
         $this->get(route('superadmin.users.edit', $pumkAdmin))
             ->assertOk()
-            ->assertSee('value="pumk_admin" selected', false)
-            ->assertDontSee('value="super_admin"', false);
+            ->assertSee('value="admin" selected', false)
+            ->assertSee('value="super_admin"', false)
+            ->assertDontSee('Admin PUMK');
     }
 
-    public function test_super_admin_can_edit_and_deactivate_a_pumk_admin_account(): void
+    public function test_super_admin_can_edit_and_deactivate_an_admin_account(): void
     {
         $superAdmin = $this->superAdmin();
-        $pumkAdmin = $this->adminAccount('pumk_admin', 'pumk-lama');
+        $pumkAdmin = $this->adminAccount('admin', 'pumk-lama');
         $passwordBefore = $pumkAdmin->password;
 
         $this->actingAs($superAdmin, 'superadmin')
             ->put(route('superadmin.users.update', $pumkAdmin), $this->payload([
-                'role' => 'pumk_admin',
+                'role' => 'admin',
                 'nama_depan' => 'Admin',
                 'nama_belakang' => 'Kemitraan',
                 'username' => 'pumk-diperbarui',
@@ -85,7 +85,7 @@ class SuperAdminUserManagementTest extends TestCase
             ->assertRedirect(route('superadmin.users.index'));
 
         $pumkAdmin->refresh();
-        $this->assertSame('pumk_admin', $pumkAdmin->role);
+        $this->assertSame('admin', $pumkAdmin->role);
         $this->assertSame('Admin Kemitraan', $pumkAdmin->name);
         $this->assertSame('pumk-diperbarui', $pumkAdmin->username);
         $this->assertSame($passwordBefore, $pumkAdmin->password);
@@ -96,20 +96,20 @@ class SuperAdminUserManagementTest extends TestCase
         $this->assertFalse($pumkAdmin->fresh()->is_active);
     }
 
-    public function test_super_admin_can_change_a_managed_account_type(): void
+    public function test_super_admin_can_promote_an_admin_account_to_super_admin(): void
     {
         $superAdmin = $this->superAdmin();
         $admin = $this->adminAccount('admin', 'admin-beralih-pumk');
 
         $this->actingAs($superAdmin, 'superadmin')
             ->put(route('superadmin.users.update', $admin), $this->payload([
-                'role' => 'pumk_admin',
+                'role' => 'super_admin',
                 'username' => $admin->username,
                 'email' => $admin->email,
             ]))
             ->assertRedirect(route('superadmin.users.index'));
 
-        $this->assertSame('pumk_admin', $admin->fresh()->role);
+        $this->assertSame('super_admin', $admin->fresh()->role);
     }
 
     public function test_super_admin_can_create_another_super_admin_account(): void

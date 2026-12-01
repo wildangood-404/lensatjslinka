@@ -41,7 +41,7 @@ class PumkArchiveWorkflowTest extends TestCase
         [$user, $mitra, $loan] = $this->fixture(100000);
         PumkAngsuran::create(['pinjaman_id' => $loan->id, 'periode' => '2026-09-01', 'pokok' => 2243279, 'bunga' => 0, 'created_by' => $user->id]);
         $url = route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]);
-        $this->actingAs($user, 'pumk')->get(route('pumk-admin.mitra.show', [$mitra, 'pinjaman' => $loan->id]))
+        $this->actingAs($user, 'admin')->get(route('pumk-admin.mitra.show', [$mitra, 'pinjaman' => $loan->id]))
             ->assertOk()->assertSee('Pinjaman ini dapat ditandai lunas.')->assertDontSee('konfirmasi_kelebihan_bayar');
         $this->post($url, ['lunas_note' => 'Kelebihan bayar sudah diperiksa.'])->assertSessionHasNoErrors();
         $this->assertSame('-2143279.00', $loan->fresh()->lunas_total_saldo);
@@ -69,7 +69,7 @@ class PumkArchiveWorkflowTest extends TestCase
         ]);
         $this->assertNull($loan->fresh()->kolektibilitas);
 
-        $this->actingAs($user, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
+        $this->actingAs($user, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
             'lunas_note' => 'Selisih sesuai batas dan jadwal sudah ditinjau.',
         ])->assertSessionHasNoErrors();
 
@@ -83,12 +83,12 @@ class PumkArchiveWorkflowTest extends TestCase
     {
         [$user, $mitra, $loan] = $this->fixture(100000);
         $url = route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]);
-        $this->actingAs($user, 'pumk')->post($url)->assertSessionHasErrors('lunas_note');
+        $this->actingAs($user, 'admin')->post($url)->assertSessionHasErrors('lunas_note');
         $this->post($url, ['lunas_note' => 'Penyelesaian selisih sesuai batas.'])->assertSessionHasNoErrors();
         $this->assertSame('100000.00', $loan->fresh()->lunas_total_saldo);
         $this->assertSame('100000.00', $loan->fresh()->lunas_tolerance_applied);
         [$other, $otherMitra, $above] = $this->fixture(100000.01);
-        $this->actingAs($other, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$otherMitra, $above]), ['lunas_note' => 'Mencoba batas.'])
+        $this->actingAs($other, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$otherMitra, $above]), ['lunas_note' => 'Mencoba batas.'])
             ->assertSessionHasErrors('lunas');
         $this->assertSame('aktif', $above->fresh()->status);
     }
@@ -103,7 +103,7 @@ class PumkArchiveWorkflowTest extends TestCase
         ];
         $loan->update(['source_updated_at' => '2026-09-01 00:00:00', 'baseline_sumber' => $baseline]);
         app(PiutangCalculator::class)->sinkronkanCache($loan);
-        $this->actingAs($user, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
+        $this->actingAs($user, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
             'lunas_note' => 'Baseline kelebihan bayar telah diperiksa.',
         ])->assertSessionHasNoErrors();
         $this->assertSame('lunas', $loan->fresh()->status);
@@ -122,7 +122,11 @@ class PumkArchiveWorkflowTest extends TestCase
         [$user, $mitra, $loan] = $this->fixture(75000);
         $this->close($user, $mitra, $loan);
         $before = $loan->fresh()->only(['status', 'is_active', 'pinjaman_pokok', 'sisa_pokok', 'baseline_sumber', 'lunas_at', 'lunas_total_saldo']);
-        $this->get(route('pumk-admin.mitra.edit', [$mitra, 'pinjaman' => $loan->id]))->assertOk()->assertSee('Edit Arsip dan Dokumen');
+        $this->get(route('pumk-admin.mitra.edit', [$mitra, 'pinjaman' => $loan->id]))
+            ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertDontSee('images/logo/Logo BRI.png')
+            ->assertSee('Edit Arsip dan Dokumen');
         $this->put(route('pumk-admin.mitra.update', $mitra), [
             'nama_mitra' => $mitra->nama_mitra, 'pinjaman_id' => $loan->id,
             'edit_reason' => 'Melengkapi dokumen SPJ lama.', 'spj_awal' => 'SPJ/ARSIP/001',
@@ -204,7 +208,7 @@ class PumkArchiveWorkflowTest extends TestCase
         $loan->update(['mulai_angsuran' => '2026-01-01', 'selesai_angsuran' => '2026-12-01', 'nilai_angsuran_bulanan' => 100000]);
         app(PiutangCalculator::class)->sinkronkanCache($loan);
         app(PumkClassificationService::class)->record(null, $loan, 'kolektibilitas', 'diragukan', CarbonImmutable::parse('2026-09-01', 'Asia/Jakarta'), 'estimate', 'test-old');
-        $this->actingAs($user, 'pumk')->post(route('pumk-admin.mitra.angsuran.store', [$mitra, $loan]), [
+        $this->actingAs($user, 'admin')->post(route('pumk-admin.mitra.angsuran.store', [$mitra, $loan]), [
             'periode' => '2026-09', 'pokok' => 900000, 'bunga' => 0, 'denda' => 0,
         ])->assertSessionHasNoErrors();
         $this->assertSame('lancar', $loan->fresh()->kolektibilitas);
@@ -289,7 +293,7 @@ class PumkArchiveWorkflowTest extends TestCase
         $loan->update(['source_updated_at' => '2026-09-01 00:00:00', 'baseline_sumber' => $baseline]);
         app(PiutangCalculator::class)->sinkronkanCache($loan);
         $url = route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]);
-        $this->actingAs($user, 'pumk')->get(route('pumk-admin.mitra.show', [$mitra, 'pinjaman' => $loan->id]))
+        $this->actingAs($user, 'admin')->get(route('pumk-admin.mitra.show', [$mitra, 'pinjaman' => $loan->id]))
             ->assertOk()->assertSee('Pinjaman ini dapat ditandai lunas.')
             ->assertDontSee('Pokok dan bunga berlawanan tanda')->assertDontSee('Buat Pinjaman Baru');
         $this->post($url, ['lunas_note' => '   '])->assertSessionHasErrors('lunas_note');
@@ -324,7 +328,7 @@ class PumkArchiveWorkflowTest extends TestCase
         ]);
         // Payment total has changed since import: current card includes that delta.
         $this->assertSame('-193232.00', app(PiutangCalculator::class)->hitungUntukPinjaman($loan->fresh())['total_sisa']);
-        $this->actingAs($user, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
+        $this->actingAs($user, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
             'lunas_note' => 'Kelebihan bayar sesuai kartu terkini.',
         ])->assertSessionHasNoErrors();
         $this->assertSame('-193232.00', $loan->fresh()->lunas_total_saldo);
@@ -335,7 +339,7 @@ class PumkArchiveWorkflowTest extends TestCase
     {
         [$user, $mitra, $loan] = $this->fixture(120000.01);
         PumkAngsuran::create(['pinjaman_id' => $loan->id, 'periode' => '2026-09-01', 'pokok' => 0, 'bunga' => 20000, 'created_by' => $user->id]);
-        $this->actingAs($user, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
+        $this->actingAs($user, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), [
             'lunas_note' => 'Mencoba melampaui batas.', 'lunas_total_saldo' => '-1.00',
         ])->assertSessionHasErrors('lunas');
         $this->assertSame('aktif', $loan->fresh()->status);
@@ -344,7 +348,7 @@ class PumkArchiveWorkflowTest extends TestCase
 
     private function fixture(float $principal): array
     {
-        $user = User::factory()->create(['role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
+        $user = User::factory()->create(['role' => 'admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
         $mitra = PumkMitra::create(['nama_mitra' => 'Mitra Regresi', 'source_key' => hash('sha256', uniqid()), 'is_active' => true]);
         $loan = PumkPinjaman::create(['mitra_id' => $mitra->id, 'source_key' => hash('sha256', uniqid()), 'pinjaman_pokok' => $principal, 'pinjaman_bunga' => 0,
             'tanggal_pencairan' => '2026-01-01', 'status' => 'aktif', 'is_active' => true]);
@@ -355,7 +359,7 @@ class PumkArchiveWorkflowTest extends TestCase
 
     private function close(User $user, PumkMitra $mitra, PumkPinjaman $loan): void
     {
-        $this->actingAs($user, 'pumk')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), ['lunas_note' => 'Penyelesaian selisih terverifikasi.'])
+        $this->actingAs($user, 'admin')->post(route('pumk-admin.mitra.pinjaman.lunas', [$mitra, $loan]), ['lunas_note' => 'Penyelesaian selisih terverifikasi.'])
             ->assertSessionHasNoErrors();
         $this->assertSame('lunas', $loan->fresh()->status);
     }

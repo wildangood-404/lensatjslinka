@@ -70,7 +70,7 @@ class PumkInstallmentChanges
                 'pokok' => $data['pokok'],
                 'bunga' => $data['bunga'],
                 'denda' => $data['denda'] ?? 0,
-                'created_by' => auth('pumk')->id(),
+                'created_by' => auth('admin')->id(),
             ]);
             if ($request->hasFile('bukti_pembayaran')) {
                 $proofs->replace($angsuran, $request->file('bukti_pembayaran'));
@@ -79,9 +79,18 @@ class PumkInstallmentChanges
 
         app(PumkActivityLogger::class)->record('create_installment', 'pumk_internal', 'Menambahkan angsuran manual.', $pinjaman, metadata: ['periode' => $periode->format('Y-m')]);
 
-        return redirect()
-            ->route($sourceCategory === 'bri' ? 'pumk-admin.umkm-binaan-bri.card' : 'pumk-admin.mitra.show', $mitra)
-            ->with('success', 'Angsuran berhasil ditambahkan dan perhitungan kartu piutang telah diperbarui.');
+        $redirect = $request->boolean('return_to_profile') && $sourceCategory === 'reguler'
+            ? redirect()->route('pumk-admin.umkm-binaan.show', [
+                'mitra' => $mitra,
+                'tab' => 'piutang',
+                'pinjaman' => $pinjaman->id,
+            ])
+            : redirect()->route(
+                $sourceCategory === 'bri' ? 'pumk-admin.umkm-binaan-bri.card' : 'pumk-admin.mitra.show',
+                $mitra,
+            );
+
+        return $redirect->with('success', 'Angsuran berhasil ditambahkan dan perhitungan kartu piutang telah diperbarui.');
     }
 
     public function updateAngsuran(
@@ -162,9 +171,18 @@ class PumkInstallmentChanges
 
         app(PumkActivityLogger::class)->record('update_installment', 'pumk_internal', 'Memperbarui angsuran manual.', $pinjaman, metadata: ['periode' => $periode->format('Y-m')]);
 
-        return redirect()
-            ->route($sourceCategory === 'bri' ? 'pumk-admin.umkm-binaan-bri.card' : 'pumk-admin.mitra.show', $mitra)
-            ->with('success', 'Angsuran berhasil diperbarui dan saldo kartu piutang telah dihitung ulang.');
+        $redirect = $request->boolean('return_to_profile') && $sourceCategory === 'reguler'
+            ? redirect()->route('pumk-admin.umkm-binaan.show', [
+                'mitra' => $mitra,
+                'tab' => 'piutang',
+                'pinjaman' => $pinjaman->id,
+            ])
+            : redirect()->route(
+                $sourceCategory === 'bri' ? 'pumk-admin.umkm-binaan-bri.card' : 'pumk-admin.mitra.show',
+                $mitra,
+            );
+
+        return $redirect->with('success', 'Angsuran berhasil diperbarui dan saldo kartu piutang telah dihitung ulang.');
     }
 
     private function periodeTumpangTindihSaldoAwal(

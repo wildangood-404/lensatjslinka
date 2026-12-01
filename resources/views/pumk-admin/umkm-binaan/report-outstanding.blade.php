@@ -18,9 +18,12 @@
 
     <style>
         .outstanding-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px}
-        .outstanding-actions{display:flex;gap:10px}
+        .outstanding-header-logos{display:flex;justify-content:flex-end}
         .outstanding-section{margin-top:24px;overflow:hidden}
         .outstanding-section h2{margin:0;padding:20px 22px 14px;font-size:20px;font-weight:700;color:#0f172a}
+        .outstanding-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 22px 14px}
+        .outstanding-section-heading h2{flex:1 1 220px;padding:0}
+        .outstanding-print-button{flex:none}
         .outstanding-table-wrap{overflow-x:auto}
         .outstanding-table{width:100%;border-collapse:collapse;font-size:13px}
         .outstanding-table th,.outstanding-table td{border:1px solid #e2e8f0;padding:10px 12px}
@@ -37,8 +40,8 @@
         .quality-badge.is-macet{background:#fee2e2;color:#991b1b}
         .quality-badge.is-bermasalah{border:1px solid #7f1d1d;background:#7f1d1d;color:#fff}
         .outstanding-note{margin-top:16px;color:#64748b;font-size:13px}
-        @media(max-width:700px){.outstanding-heading{flex-direction:column}.outstanding-actions{width:100%}.outstanding-actions button{width:100%}}
-        @media print{.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.outstanding-actions{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0;padding:0}.pumk-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:avoid;box-shadow:none}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+        @media(max-width:700px){.outstanding-heading{flex-direction:column}.outstanding-header-logos{align-self:flex-end}}
+        @media print{.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.outstanding-print-button{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0;padding:0}.pumk-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:avoid;box-shadow:none}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
     </style>
 
     <div class="pumk-page">
@@ -47,13 +50,16 @@
                 <h1 class="pumk-page-title">{{ $pageTitle }}</h1>
                 <p class="pumk-page-subtitle">Rekap saldo pokok dan bunga berdasarkan wilayah, sektor usaha, dan kualitas piutang.</p>
             </div>
-            <div class="outstanding-actions">
-                <button type="button" class="pumk-secondary-button" onclick="window.print()">Cetak</button>
+            <div class="outstanding-header-logos">
+                @include('pumk-admin.partials.partner-logos', ['showBri' => false])
             </div>
         </div>
 
         <section class="pumk-card outstanding-section" aria-labelledby="outstanding-region-title">
-            <h2 id="outstanding-region-title">Rekapitulasi Outstanding Berdasarkan Wilayah</h2>
+            <div class="outstanding-section-heading">
+                <h2 id="outstanding-region-title">Rekapitulasi Outstanding Berdasarkan Wilayah</h2>
+                <button type="button" class="pumk-primary-button outstanding-print-button print:hidden" onclick="window.print()">Cetak</button>
+            </div>
             <div class="outstanding-table-wrap">
                 <table class="outstanding-table">
                     <thead>

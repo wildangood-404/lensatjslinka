@@ -28,7 +28,7 @@ class PumkMitraManagementTest extends TestCase
 
     public function test_list_supports_server_side_filters_without_exposing_pii(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         [$wilayah, $sektor] = $this->references();
         $matching = $this->mitra('Mitra Filter Sesuai', $wilayah, $sektor, '081200001111');
         $this->loan($matching, 'lancar', 700000, [
@@ -50,6 +50,8 @@ class PumkMitraManagementTest extends TestCase
             'kolektibilitas' => 'lancar',
         ]))
             ->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertDontSee('images/logo/Logo BRI.png')
             ->assertSee('Mitra Filter Sesuai')
             ->assertDontSee('Mitra Tidak Sesuai')
             ->assertDontSee('081200001111')
@@ -63,9 +65,9 @@ class PumkMitraManagementTest extends TestCase
         $this->post(route('login.store'), [
             'username' => 'pumk-actor',
             'password' => 'password',
-        ])->assertRedirect(route('pumk-admin.home'));
+        ])->assertRedirect(route('admin.home'));
         $this->assertAuthenticatedAs($admin, 'web');
-        $this->assertAuthenticatedAs($admin, 'pumk');
+        $this->assertAuthenticatedAs($admin, 'admin');
         [, $sektor] = $this->references();
 
         $response = $this->post(route('pumk-admin.mitra.store'), [
@@ -120,7 +122,7 @@ class PumkMitraManagementTest extends TestCase
 
     public function test_manual_regency_and_province_are_shown_and_filterable(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         [, $sektor] = $this->references();
         $mitra = PumkMitra::create([
             'nama_mitra' => 'Mitra Lokasi Manual',
@@ -147,7 +149,7 @@ class PumkMitraManagementTest extends TestCase
 
     public function test_pumk_admin_can_update_mitra_and_loan_source_data(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         [$wilayah, $sektor] = $this->references();
         $mitra = $this->mitra('Nama Lama', $wilayah, $sektor);
         $pinjaman = $this->loan($mitra, 'lancar', 1000000);
@@ -176,7 +178,7 @@ class PumkMitraManagementTest extends TestCase
     public function test_adding_an_installment_recalculates_the_card_and_duplicate_period_is_rejected(): void
     {
         $admin = $this->pumkAdmin();
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
         [$wilayah, $sektor] = $this->references();
         $mitra = $this->mitra('Mitra Angsuran', $wilayah, $sektor);
         $pinjaman = $this->loan($mitra, null, null, [
@@ -202,6 +204,8 @@ class PumkMitraManagementTest extends TestCase
 
         $card = $this->get(route('pumk-admin.mitra.show', $mitra));
         $card->assertOk()
+            ->assertSee('images/logo/inka.png')
+            ->assertDontSee('images/logo/Logo BRI.png')
             ->assertSee('Program')
             ->assertSee('Kemitraan dan Bina Lingkungan')
             ->assertSee('KARTU PIUTANG')
@@ -223,7 +227,7 @@ class PumkMitraManagementTest extends TestCase
         // Tanggal 31 menguji periode Februari yang tidak boleh overflow ke Maret.
         $this->travelTo(Carbon::parse('2026-01-31 12:00:00'));
         $admin = $this->pumkAdmin();
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
         [$wilayah, $sektor] = $this->references();
         $mitra = $this->mitra('Mitra Koreksi Angsuran', $wilayah, $sektor);
         $pinjaman = $this->loan($mitra, null, null, [
@@ -276,7 +280,7 @@ class PumkMitraManagementTest extends TestCase
     public function test_imported_installment_cannot_be_edited_from_the_manual_card(): void
     {
         $admin = $this->pumkAdmin();
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
         [$wilayah, $sektor] = $this->references();
         $mitra = $this->mitra('Mitra Angsuran Impor', $wilayah, $sektor);
         $pinjaman = $this->loan($mitra, null, null, [
@@ -315,7 +319,7 @@ class PumkMitraManagementTest extends TestCase
     public function test_historical_installment_requires_confirmation_and_replaces_opening_balance_safely(): void
     {
         $admin = $this->pumkAdmin();
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
         [$wilayah, $sektor] = $this->references();
         $mitra = $this->mitra('Mitra Konflik Saldo Awal', $wilayah, $sektor);
         $pinjaman = $this->loan($mitra, 'lancar', 800_000, [
@@ -376,7 +380,7 @@ class PumkMitraManagementTest extends TestCase
     public function test_historical_installment_without_opening_balance_is_stored_immediately(): void
     {
         $admin = $this->pumkAdmin();
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
         [$wilayah, $sektor] = $this->references();
         $mitra = $this->mitra('Mitra Histori Tanpa Saldo Awal', $wilayah, $sektor);
         $pinjaman = $this->loan($mitra, null, null, [
@@ -406,7 +410,7 @@ class PumkMitraManagementTest extends TestCase
 
     public function test_card_can_be_downloaded_as_excel_and_pdf(): void
     {
-        $this->actingAs($this->pumkAdmin(), 'pumk');
+        $this->actingAs($this->pumkAdmin(), 'admin');
         [$wilayah, $sektor] = $this->references();
         $mitra = $this->mitra('Mitra Ekspor', $wilayah, $sektor);
         $pinjaman = $this->loan($mitra, 'lancar', 990_000, [
@@ -429,10 +433,80 @@ class PumkMitraManagementTest extends TestCase
         $this->assertStringContainsString('kartu-piutang-mitra-ekspor-2026.pdf', (string) $pdf->headers->get('content-disposition'));
     }
 
+    public function test_umkm_binaan_profile_shows_full_selected_card_and_updates_in_place(): void
+    {
+        $admin = $this->pumkAdmin();
+        $this->actingAs($admin, 'admin');
+        [$wilayah, $sektor] = $this->references();
+        $mitra = $this->mitra('Mitra Profil Kartu Piutang', $wilayah, $sektor);
+        $this->loan($mitra, 'lancar', 1_100_000, [
+            'spj_awal' => 'SPJ-PROFIL-001',
+            'source_key' => hash('sha256', 'profile-loan-1'),
+        ]);
+        $selectedLoan = $this->loan($mitra, 'lancar', 1_100_000, [
+            'spj_awal' => 'SPJ-PROFIL-002',
+            'tanggal_pencairan' => '2025-12-01',
+            'mulai_angsuran' => '2026-01-01',
+            'selesai_angsuran' => '2026-02-01',
+            'pinjaman_pokok' => 1_000_000,
+            'pinjaman_bunga' => 100_000,
+            'nilai_angsuran_bulanan' => 550_000,
+            'source_key' => hash('sha256', 'profile-loan-2'),
+        ]);
+        PumkAngsuran::create([
+            'pinjaman_id' => $selectedLoan->id,
+            'periode' => '2026-01-01',
+            'pokok' => 400_000,
+            'bunga' => 50_000,
+            'denda' => 5_000,
+            'created_by' => $admin->id,
+        ]);
+        $profileUrl = route('pumk-admin.umkm-binaan.show', [
+            'mitra' => $mitra,
+            'tab' => 'piutang',
+            'pinjaman' => $selectedLoan->id,
+        ]);
+
+        $this->get($profileUrl)
+            ->assertOk()
+            ->assertSee('SPJ-PROFIL-002')
+            ->assertSee('KARTU PIUTANG')
+            ->assertSee('Sisa Pokok')
+            ->assertSee('Sisa Bunga')
+            ->assertSee('Total Sisa')
+            ->assertSee('Denda Tercatat')
+            ->assertSee('Cetak Kartu Piutang')
+            ->assertSee('Update Piutang')
+            ->assertSee('name="return_to_profile" value="1"', false)
+            ->assertSee('Riwayat Pinjaman')
+            ->assertSee('Riwayat Angsuran')
+            ->assertSee('Tanggal Bayar (Periode)')
+            ->assertSee('Sisa Saldo setelah transaksi')
+            ->assertSee('SPJ-PROFIL-001');
+
+        $this->from($profileUrl)
+            ->post(route('pumk-admin.mitra.angsuran.store', [$mitra, $selectedLoan]), [
+                'periode' => '2026-02',
+                'pokok' => '100.000',
+                'bunga' => '10.000',
+                'denda' => '-',
+                'return_to_profile' => '1',
+            ])
+            ->assertRedirect($profileUrl)
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('pumk_angsuran', [
+            'pinjaman_id' => $selectedLoan->id,
+            'periode' => '2026-02-01 00:00:00',
+            'pokok' => 100_000,
+            'bunga' => 10_000,
+        ]);
+    }
+
     private function pumkAdmin(): User
     {
         return User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_admin' => true,
             'is_active' => true,
             'must_change_password' => false,

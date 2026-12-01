@@ -18,7 +18,7 @@ class PumkYearAndContractDocumentTest extends TestCase
 
     public function test_year_selection_and_exports_use_only_the_selected_year(): void
     {
-        $this->actingAs($this->user('pumk_admin'), 'pumk');
+        $this->actingAs($this->user('admin'), 'admin');
         [$mitra, $pinjaman] = $this->loan();
         PumkAngsuran::create(['pinjaman_id' => $pinjaman->id, 'periode' => '2025-12-01', 'nomor_bukti' => 'BUKTI-TAHUN-LAMA', 'pokok' => 100000, 'bunga' => 10000]);
         PumkAngsuran::create(['pinjaman_id' => $pinjaman->id, 'periode' => '2026-01-01', 'nomor_bukti' => 'BUKTI-TAHUN-BARU', 'pokok' => 50000, 'bunga' => 5000]);
@@ -50,8 +50,8 @@ class PumkYearAndContractDocumentTest extends TestCase
     {
         Storage::fake('local');
         [$mitra, $pinjaman] = $this->loan();
-        $admin = $this->user('pumk_admin');
-        $this->actingAs($admin, 'pumk');
+        $admin = $this->user('admin');
+        $this->actingAs($admin, 'admin');
 
         $this->put(route('pumk-admin.mitra.update', $mitra), [
             'nama_mitra' => $mitra->nama_mitra,
@@ -78,7 +78,7 @@ class PumkYearAndContractDocumentTest extends TestCase
             ->assertOk()->assertSee('Dokumen lama pada jenis yang dipilih akan diganti. Lanjutkan?', false);
 
         $super = $this->user('super_admin');
-        auth('pumk')->logout();
+        auth('admin')->logout();
         $this->actingAs($super, 'superadmin');
         $this->get(route('superadmin.pumk.dokumen.view', [$mitra, $pinjaman, $document]))->assertOk();
         $this->get(route('superadmin.pumk.dokumen.download', [$mitra, $pinjaman, $document]))->assertOk();
@@ -86,7 +86,7 @@ class PumkYearAndContractDocumentTest extends TestCase
             ->assertForbidden();
         Storage::disk('local')->assertExists($document->file_path);
 
-        $this->actingAs($admin, 'pumk');
+        $this->actingAs($admin, 'admin');
         $path = $document->file_path;
         $this->delete(route('pumk-admin.mitra.dokumen.destroy', [$mitra, $pinjaman, $document]))->assertRedirect();
         $this->assertDatabaseCount('pumk_pinjaman_dokumen', 0);
@@ -96,7 +96,7 @@ class PumkYearAndContractDocumentTest extends TestCase
     public function test_document_requires_its_contract_number_and_cannot_be_read_from_another_loan(): void
     {
         Storage::fake('local');
-        $this->actingAs($this->user('pumk_admin'), 'pumk');
+        $this->actingAs($this->user('admin'), 'admin');
         [$mitra, $pinjaman] = $this->loan();
         $this->put(route('pumk-admin.mitra.update', $mitra), [
             'nama_mitra' => $mitra->nama_mitra,
@@ -126,7 +126,7 @@ class PumkYearAndContractDocumentTest extends TestCase
     public function test_contract_document_accepts_up_to_150_mb_and_rejects_larger_files(): void
     {
         Storage::fake('local');
-        $this->actingAs($this->user('pumk_admin'), 'pumk');
+        $this->actingAs($this->user('admin'), 'admin');
         [$mitra, $pinjaman] = $this->loan();
 
         $this->put(route('pumk-admin.mitra.update', $mitra), [

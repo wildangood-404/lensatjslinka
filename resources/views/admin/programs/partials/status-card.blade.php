@@ -2,12 +2,27 @@
     $pillarName = $program->effective_pilar;
     $pillarSlug = \Illuminate\Support\Str::slug((string) $pillarName);
     $pillarStyles = [
-        'hukum-tata-kelola' => ['background' => 'bg-red-600', 'backgroundColor' => '#dc2626'],
-        'ekonomi' => ['background' => 'bg-amber-500', 'backgroundColor' => '#f59e0b'],
-        'sosial' => ['background' => 'bg-blue-600', 'backgroundColor' => '#2563eb'],
-        'lingkungan' => ['background' => 'bg-emerald-600', 'backgroundColor' => '#059669'],
+        'hukum-tata-kelola' => [
+            'card' => 'bg-rose-50 border border-rose-200 border-l-4 border-l-rose-500 text-slate-800',
+            'badge' => 'bg-rose-100 text-rose-700',
+        ],
+        'ekonomi' => [
+            'card' => 'bg-amber-50 border border-amber-200 border-l-4 border-l-amber-500 text-slate-800',
+            'badge' => 'bg-amber-100 text-amber-800',
+        ],
+        'lingkungan' => [
+            'card' => 'bg-emerald-50 border border-emerald-200 border-l-4 border-l-emerald-500 text-slate-800',
+            'badge' => 'bg-emerald-100 text-emerald-700',
+        ],
+        'sosial' => [
+            'card' => 'bg-sky-50 border border-sky-200 border-l-4 border-l-sky-500 text-slate-800',
+            'badge' => 'bg-sky-100 text-sky-700',
+        ],
     ];
-    $pillarStyle = $pillarStyles[$pillarSlug] ?? ['background' => 'bg-slate-600', 'backgroundColor' => '#475569'];
+    $pillarStyle = $pillarStyles[$pillarSlug] ?? [
+        'card' => 'bg-slate-50 border border-slate-200 border-l-4 border-l-slate-400 text-slate-800',
+        'badge' => 'bg-slate-100 text-slate-700',
+    ];
     $isExternal = in_array($program->jenis_pengajuan, ['external_stakeholder', 'External (Stakeholder)'], true)
         && filled($program->nama_mitra);
     $partnerName = $isExternal ? $program->nama_mitra : 'TJSL';
@@ -31,19 +46,18 @@
     $followUpClass = match ($followUpLabel) {
         'Perbaiki Berkas' => 'bg-white text-orange-700 hover:bg-orange-50 border border-white',
         'Lanjutkan Pengisian' => 'bg-white text-emerald-600 hover:bg-emerald-50 border border-white',
-        default => 'bg-white text-amber-600 hover:bg-amber-50 border border-white',
+        default => 'bg-white hover:bg-slate-50 border border-slate-300 text-slate-700',
     };
 @endphp
 
 <article
     data-program-status="{{ $program->status }}"
-    class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-xl p-5 sm:p-6 text-white shadow-sm {{ $pillarStyle['background'] }}"
-    @style(['background-color:'.$pillarStyle['backgroundColor']])
+    class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 rounded-xl p-5 sm:p-6 shadow-sm {{ $pillarStyle['card'] }}"
 >
-    <a href="{{ route($detailRouteName, $program) }}" class="flex-1 min-w-0 space-y-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
-        <h2 class="text-lg font-bold text-white leading-tight">{{ $partnerName }}</h2>
-        <p class="text-sm text-white/95 font-medium">{{ $program->nama_program }}</p>
-        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/20 text-white backdrop-blur-xs">
+    <a href="{{ route($detailRouteName, $program) }}" class="flex-1 min-w-0 space-y-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">
+        <h2 class="text-lg font-bold text-slate-900 leading-tight">{{ $partnerName }}</h2>
+        <p class="text-sm text-slate-600 font-medium">{{ $program->nama_program }}</p>
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold {{ $pillarStyle['badge'] }}">
             Pilar: {{ $pillarName }}
         </span>
     </a>
@@ -57,7 +71,7 @@
         <a href="{{ $followUpUrl }}" class="inline-flex min-w-[180px] items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition whitespace-nowrap {{ $followUpClass }}">
             {{ $followUpLabel }}
         </a>
-        <time class="text-xs text-white/90 font-medium whitespace-nowrap">
+        <time class="text-xs text-slate-600 font-medium whitespace-nowrap">
             {{ $programDate?->format('H.i d/m/Y') ?? '-' }}
         </time>
     </div>

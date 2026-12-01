@@ -64,7 +64,6 @@ class HomeShowcaseTest extends TestCase
         $roleHomes = [
             ['admin.home', 'admin'],
             ['superadmin.home', 'super_admin'],
-            ['pumk-admin.home', 'pumk_admin'],
             ['home', 'user'],
         ];
 
@@ -76,9 +75,8 @@ class HomeShowcaseTest extends TestCase
                 'must_change_password' => false,
             ]);
             $guard = match ($role) {
-                'admin' => 'admin',
                 'super_admin' => 'superadmin',
-                'pumk_admin' => 'pumk',
+                'admin' => 'admin',
                 default => 'web',
             };
 
@@ -90,7 +88,16 @@ class HomeShowcaseTest extends TestCase
                 ->assertSee('Berita Publik Home')
                 ->assertDontSee('Draft Rahasia')
                 ->assertSee('Grafik &amp; Capaian', false)
-                ->assertSee('data-home-chart="program-pillars"', false);
+                ->assertSee('data-home-chart="program-pillars"', false)
+                ->assertSee('rounded-2xl border border-l-4 p-5 text-slate-800 shadow-sm', false)
+                ->assertSee("'bg-rose-50 border-rose-200 border-l-rose-500': pillar.label === 'Hukum & Tata Kelola'", false)
+                ->assertSee("'bg-amber-50 border-amber-200 border-l-amber-500': pillar.label === 'Ekonomi'", false)
+                ->assertSee("'bg-emerald-50 border-emerald-200 border-l-emerald-500': pillar.label === 'Lingkungan'", false)
+                ->assertSee("'bg-sky-50 border-sky-200 border-l-sky-500': pillar.label === 'Sosial'", false)
+                ->assertSee("'bg-rose-100 text-rose-700': pillar.label === 'Hukum & Tata Kelola'", false)
+                ->assertSee("'bg-amber-100 text-amber-800': pillar.label === 'Ekonomi'", false)
+                ->assertSee("'bg-emerald-100 text-emerald-700': pillar.label === 'Lingkungan'", false)
+                ->assertSee("'bg-sky-100 text-sky-700': pillar.label === 'Sosial'", false);
         }
     }
 

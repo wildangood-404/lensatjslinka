@@ -35,7 +35,6 @@
             font-weight: 600;
         }
         .user-role-admin { background: #dc2626; }
-        .user-role-pumk { background: #0f766e; }
         .user-actions { display: flex; gap: 9px; }
         .user-actions a,
         .user-actions button {
@@ -81,7 +80,7 @@
                             <td>{{ $account->email }}</td>
                             <td>{{ $account->jabatan }}</td>
                             <td>
-                                <span class="user-role {{ $account->role === 'pumk_admin' ? 'user-role-pumk' : 'user-role-admin' }}">
+                                <span class="user-role user-role-admin">
                                     {{ $roleLabels[$account->role] }}
                                 </span>
                             </td>

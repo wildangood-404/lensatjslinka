@@ -27,6 +27,19 @@ class PumkOutstandingReportController extends Controller
         'macet' => 'Macet',
     ];
 
+    private const BRI_KC_ALIASES = [
+        'babadan' => 'KC Ponorogo',
+        'ponorogo' => 'KC Ponorogo',
+        'kartoharjo' => 'KC Madiun',
+        'madiun' => 'KC Madiun',
+        'magetan' => 'KC Magetan',
+        'ngawi' => 'KC Ngawi',
+        'banyuwangi' => 'KC Banyuwangi',
+        'surakarta' => 'KC Surakarta',
+        'solo' => 'KC Surakarta',
+        'wonogiri' => 'KC Wonogiri',
+    ];
+
     private const QUALITY_SQL = "CASE UPPER(TRIM(COALESCE(NULLIF(TRIM(kolektibilitas_bumn), ''), NULLIF(TRIM(kolektibilitas_label), ''), kolektibilitas_kode)))
         WHEN 'L' THEN 'lancar' WHEN 'LANCAR' THEN 'lancar'
         WHEN 'KL' THEN 'kurang_lancar' WHEN 'KURANG LANCAR' THEN 'kurang_lancar'
@@ -158,9 +171,8 @@ class PumkOutstandingReportController extends Controller
             ->where('tahun', $selectedYear)
             ->where('bulan', $selectedMonth);
 
-        $regionExpression = "COALESCE(NULLIF(TRIM(bri_unit), ''), NULLIF(TRIM(kabupaten_kota), ''), NULLIF(TRIM(wilayah_sumber), ''), NULLIF(TRIM(provinsi), ''), 'Wilayah tidak diketahui')";
         $sectorExpression = "COALESCE(NULLIF(TRIM(sektor_ekonomi_bumn), ''), 'Sektor tidak diketahui')";
-        $regionRows = $this->briSnapshotGroups($snapshotScope, $regionExpression);
+        $regionRows = $this->briUnitGroups($snapshotScope);
         $sectorRows = $this->briSnapshotGroups($snapshotScope, $sectorExpression);
 
         $qualityGroups = $snapshotScope()
@@ -222,6 +234,73 @@ class PumkOutstandingReportController extends Controller
                 'outstanding' => $this->decimalAmount($row->outstanding),
             ])
             ->all();
+    }
+
+    /**
+     * @return list<array{label:string,kc_label:string,mitra_count:int,realization:string,outstanding:string}>
+     */
+    private function briUnitGroups(Closure $snapshotScope): array
+    {
+        $snapshotGroups = $snapshotScope()
+            ->select(['kode_unit', 'bri_unit', 'kabupaten_kota', 'wilayah_sumber'])
+            ->selectRaw('COUNT(DISTINCT mitra_id) as mitra_count')
+            ->selectRaw(self::REALIZATION_SUM_SQL.' as realization')
+            ->selectRaw(self::OUTSTANDING_SUM_SQL.' as outstanding')
+            ->groupBy(['kode_unit', 'bri_unit', 'kabupaten_kota', 'wilayah_sumber'])
+            ->get();
+        $groups = [];
+
+        foreach ($snapshotGroups as $snapshotGroup) {
+            $unitLabel = trim((string) ($snapshotGroup->bri_unit
+                ?: $snapshotGroup->kabupaten_kota
+                ?: $snapshotGroup->wilayah_sumber
+                ?: 'Unit BRI tidak diketahui'));
+            $kcLabel = $this->resolveBriKc(
+                $snapshotGroup->kode_unit,
+                $snapshotGroup->bri_unit,
+                $snapshotGroup->kabupaten_kota,
+                $snapshotGroup->wilayah_sumber,
+            );
+            $key = mb_strtolower($kcLabel).'|'.mb_strtolower($unitLabel);
+            $groups[$key] ??= [
+                'label' => $unitLabel,
+                'kc_label' => $kcLabel,
+                'mitra_count' => 0,
+                'realization' => '0.00',
+                'outstanding' => '0.00',
+            ];
+            $groups[$key]['mitra_count'] += (int) $snapshotGroup->mitra_count;
+            $groups[$key]['realization'] = bcadd($groups[$key]['realization'], $this->decimalAmount($snapshotGroup->realization), 2);
+            $groups[$key]['outstanding'] = bcadd($groups[$key]['outstanding'], $this->decimalAmount($snapshotGroup->outstanding), 2);
+        }
+
+        $rows = array_values($groups);
+        usort($rows, static fn (array $left, array $right): int => strnatcasecmp($left['kc_label'], $right['kc_label'])
+            ?: strnatcasecmp($left['label'], $right['label']));
+
+        return $rows;
+    }
+
+    private function resolveBriKc(
+        ?string $kodeUnit,
+        ?string $briUnit,
+        ?string $kabupatenKota,
+        ?string $wilayah,
+    ): string {
+        foreach ([$kodeUnit, $briUnit, $kabupatenKota, $wilayah] as $source) {
+            if (! filled($source)) {
+                continue;
+            }
+
+            $normalized = strtolower(trim(preg_replace('/[^a-z0-9]+/i', ' ', $source) ?? ''));
+            foreach (self::BRI_KC_ALIASES as $alias => $kcName) {
+                if (str_contains(' '.$normalized.' ', ' '.$alias.' ')) {
+                    return $kcName;
+                }
+            }
+        }
+
+        return trim((string) ($kabupatenKota ?: $wilayah ?: 'KC tidak diketahui'));
     }
 
     /**

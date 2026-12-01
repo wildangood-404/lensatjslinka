@@ -21,10 +21,10 @@ class PumkBriMonthlySnapshotTest extends TestCase
         parent::setUp();
 
         $this->actingAs(User::factory()->create([
-            'role' => 'pumk_admin',
+            'role' => 'admin',
             'is_active' => true,
             'must_change_password' => false,
-        ]), 'pumk');
+        ]), 'admin');
     }
 
     public function test_reupload_replaces_only_the_selected_month_and_list_defaults_to_latest_period(): void

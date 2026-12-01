@@ -63,16 +63,14 @@ class PumkMonitoringDiagnosticsTest extends TestCase
         ]);
 
         $this->get(route('pumk-admin.monitoring.diagnostics', ['year' => 2026]))->assertRedirect();
-        $ordinary = User::factory()->create(['role' => 'admin', 'is_active' => true, 'must_change_password' => false]);
-        $this->actingAs($ordinary, 'web')->get(route('pumk-admin.monitoring.diagnostics', ['year' => 2026]))->assertForbidden();
-
-        $pumk = User::factory()->create(['role' => 'pumk_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
-        $this->actingAs($pumk, 'pumk')->get(route('pumk-admin.monitoring.diagnostics', ['year' => 2026]))
+        $admin = User::factory()->create(['role' => 'admin', 'is_active' => true, 'must_change_password' => false]);
+        $this->actingAs($admin, 'web')->get(route('pumk-admin.monitoring.diagnostics', ['year' => 2026]))
             ->assertOk()->assertSee('missing_interest')->assertSee('Mitra Diagnostik')
             ->assertDontSee('1234567890123456');
         $this->get(route('pumk-admin.monitoring.diagnostics', ['year' => 2024]))->assertSessionHasErrors('year');
 
         $super = User::factory()->create(['role' => 'super_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
+        $this->actingAs($super, 'web')->get(route('pumk-admin.monitoring.diagnostics', ['year' => 2026]))->assertForbidden();
         $this->actingAs($super, 'superadmin')->get(route('superadmin.pumk.diagnostics', ['year' => 2026]))
             ->assertOk()->assertSee('missing_interest')->assertDontSee('1234567890123456');
     }

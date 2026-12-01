@@ -50,10 +50,6 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
-        'pumk' => [
-            'driver' => 'session',
-            'provider' => 'users',
-        ],
     ],
 
     /*

@@ -2,7 +2,7 @@
     @include('superadmin.pumk.styles')
     <div class="pumk-monitor">
         <h1>Kartu Piutang: {{ $mitra->nama_mitra }}</h1>
-        <p class="intro">Tampilan baca-saja untuk Super Admin. Perubahan data dan angsuran hanya dilakukan oleh Admin PUMK.</p>
+        <p class="intro">Tampilan baca-saja untuk Super Admin. Perubahan data dan angsuran dilakukan oleh Admin TJSL.</p>
         <div class="actions">
             <a class="button secondary" href="{{ route('superadmin.pumk.mitra', ['status' => $mitra->is_active ? 'aktif' : 'lunas']) }}">Kembali ke Daftar Mitra</a>
             @if($pinjaman)

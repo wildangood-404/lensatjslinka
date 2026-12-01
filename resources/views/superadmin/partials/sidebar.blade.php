@@ -9,7 +9,7 @@
 
 <div class="super-menu-group">
     <button type="button" data-sidebar-toggle="program-menu" class="super-menu-button">
-        <span><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 5.25h4.75A2.75 2.75 0 0 1 12 8v11a2.75 2.75 0 0 0-2.75-2.75H4.5v-11Zm15 0h-4.75A2.75 2.75 0 0 0 12 8v11a2.75 2.75 0 0 1 2.75-2.75h4.75v-11Z"/></svg><span class="nav-label">Overview Program TJSL</span></span>
+        <span><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 5.25h4.75A2.75 2.75 0 0 1 12 8v11a2.75 2.75 0 0 0-2.75-2.75H4.5v-11Zm15 0h-4.75A2.75 2.75 0 0 0 12 8v11a2.75 2.75 0 0 1 2.75-2.75h4.75v-11Z"/></svg><span class="nav-label">Program TJSL</span></span>
         <svg data-chevron class="menu-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
     </button>
     <div id="program-menu" class="super-submenu {{ request()->routeIs('superadmin.programs.*')?'':'hidden' }}">
@@ -23,5 +23,5 @@
 
 <a href="{{ route('superadmin.pumk.index') }}" class="super-menu-link {{ request()->routeIs('superadmin.pumk.*')?'is-active':'' }}">
     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M4 19V5h16v14H4Zm3-9h10M7 14h6"/></svg>
-    <span class="nav-label">Monitoring Admin PUMK</span>
+    <span class="nav-label">Monitoring PUMK</span>
 </a>
