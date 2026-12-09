@@ -22,6 +22,7 @@ class UmkmMonitoringTest extends TestCase
         $this->get(route('pumk-admin.umkm-binaan.show', ['mitra' => $mitra, 'tab' => 'monitoring']))
             ->assertOk()
             ->assertSee('Riwayat Monitoring')
+            ->assertSee('Periode Kunjungan')
             ->assertSee('Periode Tahun')
             ->assertSee('Jenis Kunjungan')
             ->assertSee('Dokumentasi')
@@ -29,6 +30,39 @@ class UmkmMonitoringTest extends TestCase
             ->assertSee('Simpan Update Monitoring')
             ->assertSee('type="file" name="dokumentasi[]"', false)
             ->assertSee('multiple class="sr-only"', false);
+    }
+
+    public function test_monitoring_history_can_be_filtered_to_a_month_without_hiding_other_periods_by_default(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+        $mitra = $this->mitra();
+        $mitra->monitorings()->create([
+            'periode_tahun' => 2026,
+            'tanggal_kunjungan' => '2026-03-19',
+            'jenis_kunjungan' => 'Kunjungan Rutin',
+            'tindak_lanjut' => 'Catatan bulan Maret.',
+        ]);
+        $mitra->monitorings()->create([
+            'periode_tahun' => 2026,
+            'tanggal_kunjungan' => '2026-04-02',
+            'jenis_kunjungan' => 'Monitoring Perkembangan Usaha',
+            'tindak_lanjut' => 'Catatan bulan April.',
+        ]);
+
+        $this->get(route('pumk-admin.umkm-binaan.show', ['mitra' => $mitra, 'tab' => 'monitoring']))
+            ->assertOk()
+            ->assertSee('Catatan bulan Maret.')
+            ->assertSee('Catatan bulan April.');
+
+        $this->get(route('pumk-admin.umkm-binaan.show', [
+            'mitra' => $mitra,
+            'tab' => 'monitoring',
+            'periode' => '2026-03',
+        ]))
+            ->assertOk()
+            ->assertSee('value="2026-03"', false)
+            ->assertSee('Catatan bulan Maret.')
+            ->assertDontSee('Catatan bulan April.');
     }
 
     public function test_monitoring_visit_saves_multiple_documents_and_keeps_private_preview_route(): void
@@ -40,7 +74,7 @@ class UmkmMonitoringTest extends TestCase
         $pdf = "%PDF-1.4\n";
 
         $response = $this->post(route('pumk-admin.umkm-binaan.monitoring.store', $mitra), [
-            'periode_tahun' => 2026,
+            'tanggal_kunjungan' => '2026-03-19',
             'jenis_kunjungan' => 'Lainnya',
             'jenis_kunjungan_custom' => 'Survei lokasi usaha',
             'tindak_lanjut' => 'Jadwalkan pendampingan pemasaran digital.',

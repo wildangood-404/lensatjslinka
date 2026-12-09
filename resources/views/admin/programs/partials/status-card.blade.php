@@ -56,7 +56,14 @@
 >
     <a href="{{ route($detailRouteName, $program) }}" class="flex-1 min-w-0 space-y-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500">
         <h2 class="text-lg font-bold text-slate-900 leading-tight">{{ $partnerName }}</h2>
-        <p class="text-sm text-slate-600 font-medium">{{ $program->nama_program }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+            <p class="text-sm text-slate-600 font-medium">{{ $program->nama_program }}</p>
+            @if ($program->is_program_prioritas)
+                <span class="inline-flex items-center rounded-full border border-amber-200 bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                    ★ Program Prioritas
+                </span>
+            @endif
+        </div>
         <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold {{ $pillarStyle['badge'] }}">
             Pilar: {{ $pillarName }}
         </span>

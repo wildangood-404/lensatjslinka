@@ -25,12 +25,12 @@ class UnifiedLoginTest extends TestCase
         ], $attributes));
     }
 
-    public function test_login_entry_points_open_the_homepage_modal(): void
+    public function test_login_entry_points_display_the_login_page_directly(): void
     {
         $this->get('/')->assertOk()
-            ->assertSee('Ajukan Proposal Kegiatan / Program')
-            ->assertDontSee('Login</button>', false);
-        $this->get(route('login'))->assertRedirect(route('entry', ['login' => 1]));
+            ->assertSee('action="'.route('login.store').'"', false);
+        $this->get(route('login'))->assertOk()
+            ->assertSee('action="'.route('login.store').'"', false);
 
         foreach (['admin.login', 'superadmin.login', 'pumk-admin.login'] as $route) {
             $this->get(route($route))->assertRedirect(route('login'));
@@ -57,7 +57,7 @@ class UnifiedLoginTest extends TestCase
             $this->get(route($dashboard))->assertOk()
                 ->assertSee('News &amp; Kegiatan TJSL', false)
                 ->assertSee('Grafik &amp; Capaian', false);
-            $this->get('/')->assertOk()->assertSee('Ajukan Proposal Kegiatan / Program');
+            $this->get('/')->assertRedirect(route($dashboard));
             $this->get(route('login'))->assertRedirect(route($dashboard));
 
             $this->post(route('public.logout'))->assertRedirect(route('login'));
@@ -310,7 +310,8 @@ class UnifiedLoginTest extends TestCase
         $this->app->bind(PreventRequestForgery::class, StrictCsrfForUnifiedLoginTest::class);
         $account = $this->account('admin', 'csrf-account');
 
-        $this->get(route('login'))->assertRedirect(route('entry', ['login' => 1]));
+        $this->get(route('login'))->assertOk()
+            ->assertSee('action="'.route('login.store').'"', false);
         $this->post(route('login.store'), [
             'username' => $account->username,
             'password' => 'ExamplePassword2026',

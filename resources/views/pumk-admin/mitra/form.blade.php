@@ -14,6 +14,7 @@
             ? route($briMode ? 'pumk-admin.umkm-binaan-bri.update' : 'pumk-admin.mitra.update', $mitra)
             : route($briMode ? 'pumk-admin.umkm-binaan-bri.store' : 'pumk-admin.mitra.store');
         $dateValue = static fn ($value) => $value ? \Illuminate\Support\Carbon::parse($value)->format('Y-m-d') : '';
+        $moneyInput = static fn ($value) => $value === null || $value === '' ? '' : number_format((float) $value, 0, ',', '.');
         $importActive = session()->has('import_result') || $errors->has('import_file');
         $domicileSame = filter_var(old('alamat_domisili_sama_ktp', $mitra->alamat_domisili_sama_ktp ?? true), FILTER_VALIDATE_BOOLEAN);
         $businessSame = filter_var(old('alamat_usaha_sama_ktp', $mitra->alamat_usaha_sama_ktp ?? true), FILTER_VALIDATE_BOOLEAN);
@@ -392,7 +393,7 @@
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                         <div class="pumk-field">
                             <label for="pinjaman_pokok">Pencairan (Nilai Pokok - Rp)</label>
-                            <input id="pinjaman_pokok" type="number" min="0" step="0.01" name="pinjaman_pokok" @disabled($archiveEdit) class="pumk-input" value="{{ old('pinjaman_pokok', $pinjaman->pinjaman_pokok) }}">
+                            <input id="pinjaman_pokok" type="text" inputmode="numeric" data-rupiah-input name="pinjaman_pokok" @disabled($archiveEdit) class="pumk-input" value="{{ old('pinjaman_pokok', $moneyInput($pinjaman->pinjaman_pokok)) }}">
                         </div>
                         <div class="pumk-field">
                             <label for="persen_bunga">Persentase Bunga (%)</label>
@@ -400,28 +401,28 @@
                         </div>
                         <div class="pumk-field">
                             <label for="pinjaman_bunga">Nilai Bunga (Rp)</label>
-                            <input id="pinjaman_bunga" type="number" min="0" step="0.01" name="pinjaman_bunga" @disabled($archiveEdit) class="pumk-input" value="{{ old('pinjaman_bunga', $pinjaman->pinjaman_bunga) }}">
+                            <input id="pinjaman_bunga" type="text" inputmode="numeric" data-rupiah-input name="pinjaman_bunga" @disabled($archiveEdit) class="pumk-input" value="{{ old('pinjaman_bunga', $moneyInput($pinjaman->pinjaman_bunga)) }}">
                         </div>
                         <div class="pumk-field">
                             <label for="nilai_angsuran_bulanan">Angsuran Bulanan (Rp)</label>
-                            <input id="nilai_angsuran_bulanan" type="number" min="0" step="0.01" name="nilai_angsuran_bulanan" @disabled($archiveEdit) class="pumk-input" value="{{ old('nilai_angsuran_bulanan', $pinjaman->nilai_angsuran_bulanan) }}">
+                            <input id="nilai_angsuran_bulanan" type="text" inputmode="numeric" data-rupiah-input name="nilai_angsuran_bulanan" @disabled($archiveEdit) class="pumk-input" value="{{ old('nilai_angsuran_bulanan', $moneyInput($pinjaman->nilai_angsuran_bulanan)) }}">
                         </div>
                         <div class="pumk-field">
                             <label for="sisa_pokok">Sisa Pinjaman Pokok (Rp)</label>
-                            <input id="sisa_pokok" type="number" step="0.01" name="sisa_pokok" @disabled($archiveEdit) class="pumk-input" value="{{ old('sisa_pokok', $pinjaman->sisa_pokok) }}" data-snapshot-amount>
+                            <input id="sisa_pokok" type="text" inputmode="numeric" data-rupiah-input name="sisa_pokok" @disabled($archiveEdit) class="pumk-input" value="{{ old('sisa_pokok', $moneyInput($pinjaman->sisa_pokok)) }}" data-snapshot-amount>
                         </div>
                         <div class="pumk-field">
                             <label for="sisa_bunga">Sisa Pinjaman Bunga (Rp)</label>
-                            <input id="sisa_bunga" type="number" step="0.01" name="sisa_bunga" @disabled($archiveEdit) class="pumk-input" value="{{ old('sisa_bunga', $pinjaman->sisa_bunga) }}" data-snapshot-amount>
+                            <input id="sisa_bunga" type="text" inputmode="numeric" data-rupiah-input name="sisa_bunga" @disabled($archiveEdit) class="pumk-input" value="{{ old('sisa_bunga', $moneyInput($pinjaman->sisa_bunga)) }}" data-snapshot-amount>
                         </div>
                         <div class="pumk-field">
                             <label for="total_sisa">Sisa Pinjaman Total (Pokok &amp; Bunga - otomatis)</label>
-                            <input id="total_sisa" type="number" step="0.01" name="total_sisa" @disabled($archiveEdit) class="pumk-input" value="{{ old('total_sisa', $pinjaman->total_sisa) }}" data-snapshot-total>
+                            <input id="total_sisa" type="text" inputmode="numeric" data-rupiah-input name="total_sisa" @disabled($archiveEdit) class="pumk-input" value="{{ old('total_sisa', $moneyInput($pinjaman->total_sisa)) }}" data-snapshot-total>
                             <small class="text-[10px] leading-relaxed text-slate-500">Otomatis dijumlahkan; nominal dapat disesuaikan.</small>
                         </div>
                         <div class="pumk-field">
                             <label for="denda">Denda (Rp)</label>
-                            <input id="denda" type="number" min="0" step="0.01" name="denda" @disabled($archiveEdit) class="pumk-input" value="{{ old('denda', $pinjaman->denda ?? '0.00') }}">
+                            <input id="denda" type="text" inputmode="numeric" data-rupiah-input name="denda" @disabled($archiveEdit) class="pumk-input" value="{{ old('denda', $moneyInput($pinjaman->denda ?? 0)) }}">
                         </div>
                         <div class="pumk-field">
                             <label for="kolektibilitas">Kolektibilitas</label>
@@ -714,16 +715,18 @@
             const principal = document.getElementById('sisa_pokok');
             const interest = document.getElementById('sisa_bunga');
             const total = document.getElementById('total_sisa');
-            const initialSum = Number(principal?.value || 0) + Number(interest?.value || 0);
-            if (total?.value.trim() && Math.abs(Number(total.value) - initialSum) > 0.001) {
+            const parseMoney = (value) => Number(String(value || '').replace(/\D/g, '')) || 0;
+            const formatMoney = (value) => new Intl.NumberFormat('id-ID').format(Math.round(value));
+            const initialSum = parseMoney(principal?.value) + parseMoney(interest?.value);
+            if (total?.value.trim() && Math.abs(parseMoney(total.value) - initialSum) > 0) {
                 total.dataset.manual = '1';
             }
             const syncTotal = () => {
                 if (!principal || !interest || !total || total.dataset.manual === '1') return;
-                const principalValue = Number(principal.value || 0);
-                const interestValue = Number(interest.value || 0);
+                const principalValue = parseMoney(principal.value);
+                const interestValue = parseMoney(interest.value);
                 total.value = principal.value || interest.value
-                    ? (principalValue + interestValue).toFixed(2)
+                    ? formatMoney(principalValue + interestValue)
                     : '';
             };
             principal?.addEventListener('input', syncTotal);

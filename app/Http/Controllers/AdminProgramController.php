@@ -5,13 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\Pillar;
 use App\Models\Program;
 use App\Models\ProgramDocument;
+use App\Models\ProgramTpbAllocation;
+use App\Models\TpbDashboard;
+use App\Models\TpbRkaBudget;
 use App\Services\AdminTjsl\ProgramChanges;
 use App\Services\AdminTjsl\ProgramDocuments;
 use App\Services\AdminTjsl\ProgramPages;
 use App\Services\AdminTjsl\ProgramWorkflow;
 use App\Services\SubmissionNotificationService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -74,7 +79,8 @@ class AdminProgramController extends Controller
         $this->pages->authorizeOwner($request, $program);
         abort_unless(in_array($program->status, ['proposal_approve', 'perbaikan'], true), 403);
 
-        if (is_string($request->input('sisa_anggaran'))) {
+        if (is_string($request->input('sisa_anggaran'))
+            && preg_match('/^\d{1,3}(?:\.\d{3})+$/', $request->input('sisa_anggaran'))) {
             $request->merge(['sisa_anggaran' => preg_replace('/\D/', '', $request->input('sisa_anggaran'))]);
         }
         $vendorsInput = $request->input('vendors');
@@ -103,6 +109,7 @@ class AdminProgramController extends Controller
         $data = $request->validate([
             'kesesuaian_rka' => ['required', Rule::in(['CID', 'NON CID'])],
             'pilar_verifikasi' => ['required', 'string', 'exists:pillars,name'],
+            'tpb_dashboard_id' => ['nullable', 'integer', 'exists:tpb_dashboard,id'],
             'no_tpb' => ['nullable', 'string', 'max:255'],
             'jenis_program_tpb' => ['nullable', 'string', 'max:255'],
             'sisa_anggaran' => ['nullable', 'numeric', 'min:0'],
@@ -165,6 +172,42 @@ class AdminProgramController extends Controller
         unset($data['vendors'], $data['service_vendors'], $data['survey_documents'], $data['phase2_documentation']);
         $selectedPillar = Pillar::where('name', $data['pilar_verifikasi'])->firstOrFail();
         $data['pillar_id'] = $selectedPillar->id;
+        if (! empty($data['tpb_dashboard_id'])) {
+            $tpb = TpbDashboard::query()->findOrFail($data['tpb_dashboard_id']);
+            $budgetDate = Carbon::parse($data['tanggal_pelaksanaan']);
+            $budgetYear = (int) $budgetDate->format('Y');
+            $budgetMonth = (int) $budgetDate->format('n');
+            $budgetPeriodStart = $budgetDate->copy()->startOfMonth()->startOfDay();
+            $budgetPeriodEnd = $budgetDate->copy()->endOfMonth()->endOfDay();
+            $pagu = (float) TpbRkaBudget::query()->forPeriod($budgetYear, $budgetMonth)
+                ->where('tpb_dashboard_id', $tpb->id)
+                ->value('pagu_anggaran');
+            $realized = (float) ProgramTpbAllocation::query()
+                ->where('tpb_dashboard_id', $tpb->id)
+                ->where('tahun', $budgetYear)
+                ->whereNotNull('realisasi_anggaran')
+                ->whereHas('program', function (Builder $query) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                    $query->where(function (Builder $dates) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                        $dates->whereBetween('tanggal_pelaksanaan', [$budgetPeriodStart->toDateString(), $budgetPeriodEnd->toDateString()])
+                            ->orWhere(function (Builder $fallbackExecutionDate) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                                $fallbackExecutionDate->whereNull('tanggal_pelaksanaan')
+                                    ->where(function (Builder $plannedDate) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                                        $plannedDate->whereBetween('tanggal_program', [$budgetPeriodStart->toDateString(), $budgetPeriodEnd->toDateString()])
+                                            ->orWhere(function (Builder $fallbackProgramDate) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                                                $fallbackProgramDate->whereNull('tanggal_program')
+                                                    ->whereBetween('created_at', [$budgetPeriodStart, $budgetPeriodEnd]);
+                                            });
+                                    });
+                            });
+                    });
+                })
+                ->sum('realisasi_anggaran');
+            $data['no_tpb'] = $tpb->nomor_tpb.' — '.$tpb->nama_tpb;
+            $data['sisa_anggaran'] = max(0, $pagu - $realized);
+        } elseif (array_key_exists('tpb_dashboard_id', $data)) {
+            $data['no_tpb'] = null;
+            $data['sisa_anggaran'] = null;
+        }
         if (! $hasMoney) {
             $data = array_merge($data, [
                 'sumber_pencairan' => null,
@@ -340,17 +383,34 @@ class AdminProgramController extends Controller
         $this->pages->authorizeOwner($request, $program);
         abort_unless(in_array($program->status, ['pelaksanaan', 'kasbon_disetujui', 'revisi_laporan_akhir'], true), 403);
 
-        if (is_string($request->input('nilai_program_realisasi'))) {
+        if (is_string($request->input('nilai_program_realisasi'))
+            && preg_match('/^\d{1,3}(?:\.\d{3})+$/', $request->input('nilai_program_realisasi'))) {
             $request->merge([
                 'nilai_program_realisasi' => preg_replace('/\D/', '', $request->input('nilai_program_realisasi')),
             ]);
         }
-
-        $request->validate([
+        $data = $request->validate([
             'nama_program_laporan' => ['required', 'string', 'max:255'],
-            'nilai_program_realisasi' => ['required', 'numeric', 'min:0'],
+            'nilai_program_realisasi' => ['nullable', 'numeric', 'min:0'],
+            'realisasi_bantuan_uang_tunai' => ['nullable', 'numeric', 'min:0'],
+            'nilai_uang_barang_bekas' => ['nullable', 'numeric', 'min:0'],
+            'realized_assistance_items' => ['nullable', 'array'],
+            'realized_assistance_items.barang' => ['nullable', 'array'],
+            'realized_assistance_items.barang.*.nama_item' => ['required', 'string', 'max:255'],
+            'realized_assistance_items.barang.*.jumlah' => ['nullable', 'string', 'max:100'],
+            'realized_assistance_items.barang.*.nominal' => ['required', 'numeric', 'min:0'],
+            'realized_assistance_items.barang.*.tanggal_keluar' => ['nullable', 'date'],
+            'realized_assistance_items.barang.*.keterangan' => ['nullable', 'string', 'max:1000'],
+            'realized_assistance_items.jasa' => ['nullable', 'array'],
+            'realized_assistance_items.jasa.*.nama_item' => ['required', 'string', 'max:255'],
+            'realized_assistance_items.jasa.*.jumlah' => ['nullable', 'string', 'max:100'],
+            'realized_assistance_items.jasa.*.nominal' => ['required', 'numeric', 'min:0'],
+            'realized_assistance_items.jasa.*.tanggal_keluar' => ['nullable', 'date'],
+            'realized_assistance_items.jasa.*.keterangan' => ['nullable', 'string', 'max:1000'],
             'no_dokumen_laporan' => ['required', 'string', 'max:255'],
             'nama_dokumen_laporan' => ['required', 'string', 'max:255'],
+            'report_documents.pist.nama' => ['nullable', 'string', 'max:255'],
+            'report_documents.pist.file' => ['nullable', 'file', 'max:10240'],
             'report_documents.*.nama' => ['nullable', 'string', 'max:255'],
             'report_documents.*.file' => ['nullable', 'file', 'max:10240'],
             'documentation_documents.*.nama' => ['nullable', 'string', 'max:255'],
@@ -362,10 +422,13 @@ class AdminProgramController extends Controller
             ->where('document_type', 'laporan_akhir')->exists();
         $hasDocumentation = $program->documents()->where('kategori_tahap', 'dokumentasi')
             ->where('document_type', 'dokumentasi_kegiatan')->exists();
+        $hasPist = $program->documents()->where('kategori_tahap', 'laporan_akhir')
+            ->where('document_type', 'pist')->exists();
         if ((! $hasReport && ! $request->hasFile('report_documents.laporan_akhir.file'))
-            || (! $hasDocumentation && ! $request->hasFile('documentation_documents.dokumentasi_kegiatan.file'))) {
+            || (! $hasDocumentation && ! $request->hasFile('documentation_documents.dokumentasi_kegiatan.file'))
+            || (! $hasPist && ! $request->hasFile('report_documents.pist.file'))) {
             return back()->withErrors([
-                'report_documents.laporan_akhir.file' => 'Dokumen Laporan Akhir dan Dokumentasi Kegiatan wajib tersedia.',
+                'report_documents.pist.file' => 'Dokumen PIST, Laporan Akhir, dan Dokumentasi Kegiatan wajib tersedia.',
             ])->withInput();
         }
 
@@ -376,7 +439,8 @@ class AdminProgramController extends Controller
             'no_dokumen_laporan',
             'nama_dokumen_laporan',
         ]);
-        DB::transaction(function () use ($request, $program, $from, $metadata): void {
+        $realizedAssistanceItems = $data['realized_assistance_items'] ?? [];
+        DB::transaction(function () use ($request, $program, $from, $metadata, $data, $realizedAssistanceItems): void {
             $this->changes->storeStageDocuments($request, $program, 'laporan_akhir', 'report_documents');
             $this->changes->storeStageDocuments($request, $program, 'dokumentasi', 'documentation_documents');
             foreach ($request->file('activity_photos', []) as $photo) {
@@ -391,10 +455,41 @@ class AdminProgramController extends Controller
             }
             $program->update([
                 ...$metadata,
-                'realisasi_anggaran' => $metadata['nilai_program_realisasi'],
+                'realisasi_bantuan_uang_tunai' => $data['realisasi_bantuan_uang_tunai'] ?? null,
+                'nilai_uang_barang_bekas' => $data['nilai_uang_barang_bekas'] ?? null,
                 'status' => 'menunggu_review_laporan_akhir',
                 'catatan_terakhir' => null,
             ]);
+            $program->actualAssistanceItems()->delete();
+            foreach (['barang', 'jasa'] as $type) {
+                foreach ($realizedAssistanceItems[$type] ?? [] as $item) {
+                    $program->actualAssistanceItems()->create([
+                        ...$item,
+                        'tipe' => $type,
+                    ]);
+                }
+            }
+            $realization = app(\App\Services\ProgramRealizationSummary::class)
+                ->forProgram($program->load('actualAssistanceItems'));
+            $program->update([
+                'nilai_program_realisasi' => $realization['total_realization'],
+                'realisasi_anggaran' => $realization['total_realization'],
+            ]);
+            if ($program->tpb_dashboard_id && $program->tanggal_pelaksanaan) {
+                $program->tpbAllocations()->updateOrCreate(
+                    [
+                        'tpb_dashboard_id' => $program->tpb_dashboard_id,
+                        'tahun' => (int) $program->tanggal_pelaksanaan->format('Y'),
+                    ],
+                    [
+                        'rencana_anggaran' => $program->tpbAllocations()
+                            ->where('tpb_dashboard_id', $program->tpb_dashboard_id)
+                            ->where('tahun', (int) $program->tanggal_pelaksanaan->format('Y'))
+                            ->value('rencana_anggaran') ?? $program->rencana_anggaran ?? 0,
+                        'realisasi_anggaran' => $realization['total_realization'],
+                    ],
+                );
+            }
             app(ProgramWorkflow::class)->log(
                 $program,
                 $from,

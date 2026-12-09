@@ -18,14 +18,31 @@
                 'nama_item' => $item->nama_item,
                 'jumlah' => $item->jumlah,
                 'keterangan' => $item->keterangan,
+                'nomor_kontrak' => $item->nomor_kontrak,
             ])->values()->all());
-        $emptyAssistanceRow = ['nama_item' => '', 'jumlah' => '', 'keterangan' => ''];
+        $emptyAssistanceRow = ['nama_item' => '', 'jumlah' => '', 'keterangan' => '', 'nomor_kontrak' => ''];
         $barangItems = old('assistance_items.barang', $assistanceItemsByType->get('barang', [$emptyAssistanceRow]));
         $jasaItems = old('assistance_items.jasa', $assistanceItemsByType->get('jasa', [$emptyAssistanceRow]));
         $barangItems = is_array($barangItems) ? array_filter($barangItems, 'is_array') : [];
         $jasaItems = is_array($jasaItems) ? array_filter($jasaItems, 'is_array') : [];
         $barangItems = $barangItems ?: [$emptyAssistanceRow];
         $jasaItems = $jasaItems ?: [$emptyAssistanceRow];
+        $actualAssistanceItems = $program->relationLoaded('actualAssistanceItems')
+            ? $program->actualAssistanceItems
+            : ($program->exists ? $program->actualAssistanceItems()->get() : collect());
+        $actualAssistanceItemsByType = $actualAssistanceItems
+            ->groupBy('tipe')
+            ->map(fn ($items) => $items->map(fn ($item) => [
+                'nama_item' => $item->nama_item,
+                'jumlah' => $item->jumlah,
+                'nominal' => $item->nominal,
+                'tanggal_keluar' => $item->tanggal_keluar?->format('Y-m-d'),
+                'keterangan' => $item->keterangan,
+            ])->values()->all());
+        $actualGoodsRows = old('realized_assistance_items.barang', $actualAssistanceItemsByType->get('barang', []));
+        $actualServiceRows = old('realized_assistance_items.jasa', $actualAssistanceItemsByType->get('jasa', []));
+        $actualGoodsRows = is_array($actualGoodsRows) ? array_values(array_filter($actualGoodsRows, 'is_array')) : [];
+        $actualServiceRows = is_array($actualServiceRows) ? array_values(array_filter($actualServiceRows, 'is_array')) : [];
         $selectedAssistance = old('jenis_bantuan', $program->jenis_bantuan ?? []);
         $selectedAssistance = is_array($selectedAssistance) ? $selectedAssistance : [];
         $selectedVerificationAssistance = old('jenis_bantuan_verifikasi', $program->jenis_bantuan_verifikasi ?? []);
@@ -67,6 +84,7 @@
             'menunggu_review_laporan_akhir' => 'Menunggu Review Laporan Akhir',
             'revisi_laporan_akhir' => 'Revisi Laporan Akhir',
             'selesai' => 'Selesai',
+            'berhenti' => 'Berhenti',
         ];
         $isStage1Open = ! $program->exists || in_array($program->status, ['draft', 'revisi', 'menunggu_review_proposal'], true);
         $isStage2FormActive = ! $isSuperAdmin && in_array($program->status, ['proposal_approve', 'perbaikan'], true);
@@ -86,7 +104,7 @@
             && (filled($program->jalur_pengajuan)
                 || in_array($program->status, ['kasbon_disetujui', 'kasbon_ditolak', 'menunggu_review_laporan_akhir', 'revisi_laporan_akhir', 'selesai'], true));
         $isStage4Active = $program->status === 'tertunda';
-        $stage5Statuses = ['pelaksanaan', 'kasbon_disetujui', 'menunggu_review_laporan_akhir', 'revisi_laporan_akhir', 'selesai'];
+        $stage5Statuses = ['pelaksanaan', 'kasbon_disetujui', 'menunggu_review_laporan_akhir', 'revisi_laporan_akhir', 'selesai', 'berhenti'];
         $showStage5 = $program->exists && in_array($program->status, $stage5Statuses, true);
         $isStage5Active = in_array($program->status, ['pelaksanaan', 'kasbon_disetujui', 'menunggu_review_laporan_akhir', 'revisi_laporan_akhir'], true);
         $money = fn ($value) => $value === null || $value === '' ? '' : number_format((float) $value, 0, ',', '.');
@@ -99,6 +117,13 @@
         .program-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:22px;margin:0 0 20px;box-shadow:0 2px 6px #0000000d}
         .program-section-title{font-size:19px;font-weight:700;margin:0 0 16px}
         .program-field{display:grid;grid-template-columns:260px minmax(0,1fr);align-items:start;gap:14px;margin:13px 0}
+        .program-assistance-table-wrap{max-width:100%;margin:12px 0 20px;overflow-x:auto;border:1px solid #cbd5e1;border-radius:8px}
+        .program-assistance-table{width:100%;min-width:680px;border-collapse:collapse;font-size:14px}
+        .program-assistance-table th,.program-assistance-table td{border:1px solid #e2e8f0;padding:10px 12px;vertical-align:top}
+        .program-assistance-table thead th{background:#f1f5f9;color:#334155;text-align:left;font-weight:700}
+        .program-assistance-table td.number,.program-assistance-table th.number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+        .program-assistance-table .empty-row{text-align:center;color:#64748b}
+        .program-assistance-table tfoot td{border-top:2px solid #94a3b8;background:#f8fafc;font-weight:700}
         .program-field>label,.program-field>span:first-child{padding-top:10px;font-weight:600}
         .program-workflow .category-row{grid-template-columns:260px minmax(0,1fr);align-items:start;gap:14px;margin:13px 0;padding:0}
         .program-workflow .category-row>span:first-child{padding-top:10px;color:#111827;font-size:16px;font-weight:600}
@@ -176,10 +201,13 @@
         .program-assistance-check{display:flex;align-items:center;gap:10px;border:1px solid #cbd5e1;border-radius:8px;padding:13px;font-weight:600;cursor:pointer}
         .program-assistance-check input{width:18px;height:18px;accent-color:#2653ff}
         .program-item-list{display:grid;gap:10px}
-        .program-item-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,.55fr) minmax(0,1fr) auto;gap:10px;align-items:center}
-        .program-item-row input{width:100%;border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px}
+        .program-item-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:center}
+        .program-item-row input{width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px}
+        .program-item-row .program-remove-item{justify-self:start}
+        .stage-edit-section [data-item-list] .program-item-row{grid-template-columns:repeat(2,minmax(0,1fr))}
         .program-add-item{margin-top:10px;border:1px solid #2653ff;border-radius:6px;background:#eff6ff;padding:9px 13px;color:#1d4ed8;font-weight:600;cursor:pointer}
         .program-remove-item{border:0;border-radius:6px;background:#fee2e2;padding:9px 11px;color:#991b1b;font-weight:600;cursor:pointer}
+        .tpb-allocation-remove{padding:4px 3px;font-size:11px;line-height:1.1;white-space:normal}
         .program-subsection-title{margin:18px 0 8px;color:#334155;font-size:15px;font-weight:700}
         .program-date{max-width:320px}
         .verification-layout{display:grid;gap:14px}
@@ -212,7 +240,6 @@
         .verification-subcategory{display:flex;flex-direction:column;gap:16px;margin-top:16px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:16px}
         .verification-subcategory-title{display:flex;align-items:center;gap:9px;margin:0;color:#1e293b;font-size:15px;font-weight:700}
         .verification-subcategory-title span{display:grid;width:24px;height:24px;place-items:center;border-radius:7px;background:#f1f5f9;color:#475569;font-size:12px}
-        .verification-account-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
         .verification-vendor-heading{margin:8px 0 10px;color:#334155;font-size:14px;font-weight:700}
         .verification-vendor-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:start}
         .verification-vendor-row .program-remove-item{align-self:center;justify-self:end}
@@ -235,11 +262,12 @@
         .verification-upload .program-doc-row{padding:10px 0;border-bottom:1px solid #e2e8f0}
         .verification-upload .program-doc-row:last-child{border-bottom:0}
         @media(min-width:640px){.verification-pillar-options{grid-template-columns:repeat(4,minmax(0,1fr))}.verification-assistance-options{grid-template-columns:repeat(3,minmax(0,1fr))}.verification-cash-source-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
-        @media(min-width:768px){.program-info-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.verification-account-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.verification-detail-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+        @media(min-width:768px){.program-info-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.verification-detail-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+        @media(min-width:1280px){.stage-edit-section [data-item-list] .program-item-row{grid-template-columns:minmax(0,1fr) minmax(150px,.55fr) minmax(0,1fr) auto}}
         @media(max-width:800px){.program-field,.program-workflow .category-row{grid-template-columns:1fr;gap:6px}.program-doc-row{grid-template-columns:1fr}.program-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.program-workflow .category-options{grid-template-columns:repeat(2,minmax(0,1fr))}.program-file-actions{min-height:30px}.program-review-buttons{grid-template-columns:1fr}.program-heading{align-items:flex-start;flex-direction:column}.verification-fields-grid{grid-template-columns:1fr}.verification-full-width{grid-column:auto}.verification-box{padding:15px}.verification-vendor-row{grid-template-columns:1fr}}
         @media(max-width:700px){.program-assistance-options:not(.verification-assistance-options){grid-template-columns:1fr}}
         @media(max-width:639px){.verification-assistance-options{grid-template-columns:1fr}}
-        @media(max-width:520px){.program-info-grid{grid-template-columns:1fr}.verification-detail-grid{grid-template-columns:1fr}.program-timeline-heading{align-items:flex-start;flex-direction:column;gap:2px}}
+        @media(max-width:520px){.program-info-grid{grid-template-columns:1fr}.verification-detail-grid{grid-template-columns:1fr}.stage-edit-section [data-item-list] .program-item-row{grid-template-columns:1fr}.program-timeline-heading{align-items:flex-start;flex-direction:column;gap:2px}}
         @media(max-width:500px){.program-workflow .category-options{grid-template-columns:1fr}}
     </style>
 
@@ -333,21 +361,39 @@
                         'required' => true,
                         'fieldLabel' => 'Kategori Program / Pilar',
                     ])
+                    <label class="mt-4 flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
+                        <input type="checkbox" name="is_program_prioritas" value="1" @checked(old('is_program_prioritas', $program->is_program_prioritas)) class="h-4 w-4 rounded border-amber-400 text-amber-700 focus:ring-amber-600">
+                        Tandai sebagai Program Prioritas
+                    </label>
                 </div>
 
                 <div class="stage-edit-section">
                     <h3 class="program-subsection-title">Permintaan Bantuan / Anggaran</h3>
                     <div class="program-assistance-options">
-                        @foreach(['uang_tunai' => 'Uang Tunai', 'barang' => 'Barang', 'jasa' => 'Jasa'] as $type => $label)
+                        @foreach(['uang_tunai' => 'Bantuan Uang Tunai', 'barang' => 'Barang', 'jasa' => 'Jasa'] as $type => $label)
                             <label class="program-assistance-check">
                                 <input type="checkbox" name="jenis_bantuan[]" value="{{ $type }}" @checked(in_array($type, $selectedAssistance, true)) data-assistance-toggle="{{ $type }}">
                                 <span>{{ $label }}</span>
                             </label>
                         @endforeach
                     </div>
-                    <div class="program-field {{ in_array('uang_tunai', $selectedAssistance, true) ? '' : 'program-hidden' }}" data-assistance-fields="uang_tunai">
-                        <label for="nominal-uang-tunai">Jumlah Dana (Rp) <span aria-hidden="true">*</span></label>
-                        <input id="nominal-uang-tunai" name="nominal_uang_tunai" inputmode="numeric" value="{{ old('nominal_uang_tunai', $money($program->nominal_uang_tunai)) }}" placeholder="Contoh: 10.000.000">
+                    <div class="{{ in_array('uang_tunai', $selectedAssistance, true) ? '' : 'program-hidden' }}" data-assistance-fields="uang_tunai">
+                        <div class="program-field">
+                            <label for="nominal-uang-tunai">Jumlah Dana (Rp) <span aria-hidden="true">*</span></label>
+                            <input id="nominal-uang-tunai" name="nominal_uang_tunai" type="text" inputmode="numeric" data-rupiah-input value="{{ old('nominal_uang_tunai', $money($program->nominal_uang_tunai)) }}" placeholder="Contoh: 10.000.000">
+                        </div>
+                        <div class="program-field">
+                            <label for="nama-pemilik-rekening">Nama Penerima Bantuan</label>
+                            <input id="nama-pemilik-rekening" name="nama_pemilik_rekening" value="{{ old('nama_pemilik_rekening', $program->nama_pemilik_rekening) }}" maxlength="255" placeholder="Contoh: Paguyuban UMKM Sejahtera">
+                        </div>
+                        <div class="program-field">
+                            <label for="nomor-rekening-penerima">Nomor Rekening Penerima</label>
+                            <input id="nomor-rekening-penerima" name="nomor_rekening" value="{{ old('nomor_rekening', $program->nomor_rekening) }}" maxlength="100" inputmode="numeric" placeholder="Contoh: 004501001234567">
+                        </div>
+                        <div class="program-field">
+                            <label for="nama-bank-penerima">Nama Bank</label>
+                            <input id="nama-bank-penerima" name="nama_bank" value="{{ old('nama_bank', $program->nama_bank) }}" maxlength="255" placeholder="Contoh: BRI / BNI / Mandiri">
+                        </div>
                     </div>
                     @foreach(['barang' => ['Barang', $barangItems], 'jasa' => ['Jasa', $jasaItems]] as $type => [$label, $items])
                         <div class="{{ in_array($type, $selectedAssistance, true) ? '' : 'program-hidden' }}" data-assistance-fields="{{ $type }}">
@@ -362,6 +408,7 @@
                                         @else
                                             <input type="hidden" name="assistance_items[jasa][{{ $index }}][jumlah]" value="">
                                             <input name="assistance_items[jasa][{{ $index }}][keterangan]" value="{{ $item['keterangan'] ?? '' }}" placeholder="Keterangan (opsional)">
+                                            <input name="assistance_items[jasa][{{ $index }}][nomor_kontrak]" value="{{ $item['nomor_kontrak'] ?? '' }}" placeholder="Nomor kontrak jasa">
                                         @endif
                                         <button class="program-remove-item" type="button" data-remove-item>Hapus</button>
                                     </div>
@@ -385,9 +432,28 @@
                 </div>
 
                 <div class="stage-edit-section">
+                    @php
+                        $surveyAwal = $documents->firstWhere('document_type', 'kelengkapan_survei');
+                    @endphp
                     <h3 class="program-subsection-title">Unggah Dokumen — Pengajuan Proposal Program</h3>
                     <div id="proposal-document-rows">
-                        @php($proposal = $documents->firstWhere('document_type', 'proposal_pengajuan_program'))
+                        <div class="program-doc-row">
+                            <strong>Dokumen Survei Awal{{ old('tipe_kerjasama', $program->tipe_kerjasama ?: 'PKS') === 'PKS' ? ' (wajib untuk PKS)' : '' }}</strong>
+                            <input name="documents[survei_awal][nama]" value="{{ old('documents.survei_awal.nama', $surveyAwal?->nama_dokumen) }}" placeholder="Nama dokumen survei awal">
+                            <div class="program-file-picker">
+                                <input id="survey-awal-file" type="file" name="documents[survei_awal][file]" data-survey-awal @if(! $surveyAwal) data-required-for-submit @endif>
+                                <label for="survey-awal-file">Pilih File</label><span class="program-filename" data-file-name>{{ $surveyAwal?->nama_file_asli ?: 'Belum ada file dipilih' }}</span>
+                            </div>
+                            <div class="program-file-actions">
+                                @if($surveyAwal)
+                                    <a href="{{ route('admin.program-documents.view', $surveyAwal) }}" target="_blank" rel="noopener">Lihat</a>
+                                    <a href="{{ route('admin.program-documents.download', $surveyAwal) }}">Unduh</a>
+                                @endif
+                            </div>
+                        </div>
+                        @php
+                            $proposal = $documents->firstWhere('document_type', 'proposal_pengajuan_program');
+                        @endphp
                         <div class="program-doc-row">
                             <strong>Proposal Program <span aria-hidden="true">*</span></strong>
                             <input name="documents[proposal_pengajuan_program][nama]" value="{{ old('documents.proposal_pengajuan_program.nama', $proposal?->nama_dokumen) }}" placeholder="Masukkan nama dokumen">
@@ -454,50 +520,239 @@
                         @endif
                     @endforeach
                 </div>
+                @php
+                    $requestedAssistanceTypes = $program->jenis_bantuan ?? [];
+                    $proposalAssistanceRows = [];
+                    $cashRequested = in_array('uang_tunai', $requestedAssistanceTypes, true);
+                    $barangDetails = $storedAssistanceItems->where('tipe', 'barang');
+                    $jasaDetails = $storedAssistanceItems->where('tipe', 'jasa');
+                    $valuationItems = $actualAssistanceItems->whereIn('tipe', ['barang', 'jasa']);
+                    $actualAssistanceAmounts = $valuationItems
+                        ->groupBy(fn ($item) => $item->tipe.'|'.strtolower(trim($item->nama_item)))
+                        ->map(fn ($items) => $items->pluck('nominal')->values()->all())
+                        ->all();
+                    $takeActualAssistanceAmount = function (string $type, string $name) use (&$actualAssistanceAmounts): mixed {
+                        $key = $type.'|'.strtolower(trim($name));
+
+                        return empty($actualAssistanceAmounts[$key]) ? null : array_shift($actualAssistanceAmounts[$key]);
+                    };
+                    $actualValuationTotal = $valuationItems->reduce(
+                        fn (string $total, $item): string => bcadd($total, (string) ($item->nominal ?? '0'), 2),
+                        '0.00',
+                    );
+                    $goodsServicesValuation = $program->nilai_valuasi_program !== null
+                        ? (string) $program->nilai_valuasi_program
+                        : $actualValuationTotal;
+                    $hasGoodsServicesValuation = $program->nilai_valuasi_program !== null || $valuationItems->isNotEmpty();
+                    $goodsRequested = in_array('barang', $requestedAssistanceTypes, true) || $barangDetails->isNotEmpty();
+                    $servicesRequested = in_array('jasa', $requestedAssistanceTypes, true) || $jasaDetails->isNotEmpty() || filled($program->detail_jasa);
+
+                    if ($cashRequested) {
+                        $proposalAssistanceRows[] = [
+                            'type' => 'Bantuan Uang Tunai',
+                            'description' => 'Bantuan uang tunai',
+                            'quantity' => '1 Paket',
+                            'amount' => $program->nominal_uang_tunai,
+                            'recipient' => $program->nama_pemilik_rekening,
+                            'account' => $program->nomor_rekening,
+                            'cash' => true,
+                        ];
+                    }
+
+                    if ($goodsRequested) {
+                        if ($barangDetails->isEmpty()) {
+                            $proposalAssistanceRows[] = [
+                                'type' => 'Barang',
+                                'description' => '',
+                                'quantity' => '',
+                                'amount' => null,
+                                'recipient' => '',
+                                'account' => '',
+                                'cash' => false,
+                            ];
+                        } else {
+                            foreach ($barangDetails as $item) {
+                                $proposalAssistanceRows[] = [
+                                    'type' => 'Barang',
+                                    'description' => $item->nama_item.($item->keterangan ? ' — '.$item->keterangan : ''),
+                                    'quantity' => $item->jumlah ?: '',
+                                    'amount' => $takeActualAssistanceAmount('barang', $item->nama_item),
+                                    'recipient' => '',
+                                    'account' => '',
+                                    'cash' => false,
+                                ];
+                            }
+                        }
+                    }
+
+                    if ($servicesRequested) {
+                        if ($jasaDetails->isEmpty()) {
+                            $proposalAssistanceRows[] = [
+                                'type' => 'Jasa',
+                                'description' => $program->detail_jasa ?: '',
+                                'quantity' => '',
+                                'amount' => null,
+                                'recipient' => '',
+                                'account' => '',
+                                'cash' => false,
+                            ];
+                        } else {
+                            foreach ($jasaDetails as $item) {
+                                $proposalAssistanceRows[] = [
+                                    'type' => 'Jasa',
+                                    'description' => $item->nama_item
+                                        .($item->keterangan ? ' — '.$item->keterangan : '')
+                                        .($item->nomor_kontrak ? ' (Kontrak: '.$item->nomor_kontrak.')' : ''),
+                                    'quantity' => $item->jumlah ?: '',
+                                    'amount' => $takeActualAssistanceAmount('jasa', $item->nama_item),
+                                    'recipient' => '',
+                                    'account' => '',
+                                    'cash' => false,
+                                ];
+                            }
+                        }
+                    }
+
+                    $valuationRowIndexes = array_keys(array_filter($proposalAssistanceRows, fn (array $row): bool => ! $row['cash']));
+                    if (count($valuationRowIndexes) === 1
+                        && $proposalAssistanceRows[$valuationRowIndexes[0]]['amount'] === null
+                        && $program->nilai_valuasi_program !== null) {
+                        $proposalAssistanceRows[$valuationRowIndexes[0]]['amount'] = $program->nilai_valuasi_program;
+                    }
+                @endphp
                 <h3 class="program-subsection-title">Permintaan Bantuan</h3>
-                @if(in_array('uang_tunai', $program->jenis_bantuan ?? [], true))
-                    <div class="program-field"><span>Uang Tunai</span><strong>Rp {{ number_format((float) $program->nominal_uang_tunai, 0, ',', '.') }}</strong></div>
-                @endif
-                @php($barangDetails = $storedAssistanceItems->where('tipe', 'barang'))
-                @if(in_array('barang', $program->jenis_bantuan ?? [], true) || $barangDetails->isNotEmpty())
-                    <div class="program-field">
-                        <span>Barang</span>
-                        <div class="program-readonly">
-                            @forelse($barangDetails as $item)
-                                <div>{{ $item->nama_item }}{{ $item->jumlah ? ' — '.$item->jumlah : '' }}{{ $item->keterangan ? ' ('.$item->keterangan.')' : '' }}</div>
-                            @empty
-                                <span>-</span>
-                            @endforelse
-                        </div>
-                    </div>
-                @endif
-                @php($jasaDetails = $storedAssistanceItems->where('tipe', 'jasa'))
-                @if(in_array('jasa', $program->jenis_bantuan ?? [], true) || $jasaDetails->isNotEmpty() || filled($program->detail_jasa))
-                    <div class="program-field">
-                        <span>Jasa</span>
-                        <div class="program-readonly">
-                            @forelse($jasaDetails as $item)
-                                <div>{{ $item->nama_item }}{{ $item->keterangan ? ' — '.$item->keterangan : '' }}</div>
-                            @empty
-                                {{ $program->detail_jasa ?: '-' }}
-                            @endforelse
-                        </div>
-                    </div>
-                @endif
-                @if($program->realisasi_anggaran !== null)
-                    <div class="program-field"><span>Realisasi Anggaran</span><strong>Rp {{ number_format((float) $program->realisasi_anggaran, 0, ',', '.') }}</strong></div>
-                @endif
+                <div class="program-assistance-table-wrap">
+                    <table class="program-assistance-table">
+                        <thead>
+                        <tr>
+                            <th>No</th>
+                            <th>Jenis Bantuan</th>
+                            <th>Rincian / Nama Item</th>
+                            <th class="number">Jumlah / Kuantitas</th>
+                            <th class="number">Nominal / Nilai Usulan</th>
+                            <th>Nama Penerima Bantuan</th>
+                            <th>Nomor Rekening Penerima</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        @forelse($proposalAssistanceRows as $row)
+                            <tr>
+                                <td>{{ $loop->iteration }}</td>
+                                <td>{{ $row['type'] }}</td>
+                                <td>{{ $row['description'] }}</td>
+                                <td class="number">{{ $row['quantity'] }}</td>
+                                <td class="number">
+                                    @if($row['amount'] !== null)
+                                        Rp {{ number_format((float) $row['amount'], 0, ',', '.') }}
+                                    @else
+                                        <span class="text-slate-400 italic">Belum diinput</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if(filled($row['recipient']))
+                                        {{ $row['recipient'] }}
+                                    @else
+                                        <span class="text-slate-400 italic">{{ $row['cash'] ? '—' : 'Internal / Pengadaan' }}</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if(filled($row['account']))
+                                        {{ $row['account'] }}
+                                    @else
+                                        <span class="text-slate-400 italic">{{ $row['cash'] ? '—' : 'Tidak berlaku' }}</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td class="empty-row" colspan="7">Belum ada permintaan bantuan yang diajukan.</td></tr>
+                        @endforelse
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="4">Total Nilai Valuasi (Barang &amp; Jasa)</td>
+                                <td class="number">
+                                    @if($hasGoodsServicesValuation)
+                                        Rp {{ number_format((float) $goodsServicesValuation, 0, ',', '.') }}
+                                    @elseif($goodsRequested || $servicesRequested)
+                                        <span class="text-slate-500">Belum diinput</span>
+                                    @else
+                                        <span class="text-slate-500">—</span>
+                                    @endif
+                                </td>
+                                <td colspan="2"></td>
+                            </tr>
+                            <tr>
+                                <td colspan="4">Total Bantuan Uang Tunai</td>
+                                <td class="number">
+                                    @if($program->nominal_uang_tunai !== null)
+                                        Rp {{ number_format((float) $program->nominal_uang_tunai, 0, ',', '.') }}
+                                    @elseif($cashRequested)
+                                        <span class="text-slate-500">Belum diinput</span>
+                                    @else
+                                        <span class="text-slate-500">—</span>
+                                    @endif
+                                </td>
+                                <td colspan="2"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
                 <h3 class="program-subsection-title">Kontak Person</h3>
                 <div class="program-field"><span>Nama Kontak Person</span><strong>{{ $program->pic_nama ?: '-' }}</strong></div>
                 <div class="program-field"><span>No. HP / WhatsApp</span><strong>{{ $program->pic_telepon ?: '-' }}</strong></div>
                 @include('admin.programs.partials.stage-documents', ['stage' => 'proposal', 'documentsTitle' => 'Proposal dan Berkas Tambahan'])
+                @if($program->relationLoaded('pillarHistories') && $program->pillarHistories->isNotEmpty())
+                    <div class="mt-4 rounded-lg border border-slate-200 p-4">
+                        <h3 class="font-semibold text-slate-800">Riwayat Perubahan Pilar</h3>
+                        <ul class="mt-2 space-y-2 text-sm text-slate-600">
+                            @foreach($program->pillarHistories as $history)
+                                <li>{{ $history->fromPillar?->name ?? 'Belum ditentukan' }} → {{ $history->toPillar?->name ?? 'Belum ditentukan' }} · {{ $history->created_at?->format('d/m/Y H:i') }}{{ $history->changer ? ' · '.$history->changer->name : '' }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 @if($isSuperAdmin && $program->status === 'menunggu_review_proposal')
                     <div class="mt-5 border-t border-slate-200 pt-5">
                         <h3 class="program-subsection-title">Review Pengajuan Proposal Program</h3>
-                        @include('admin.programs.partials.review-form', ['action' => route('superadmin.programs.review-proposal', $program), 'allowReject' => true])
+                        @include('admin.programs.partials.review-form', ['action' => route('superadmin.programs.review-proposal', $program), 'allowReject' => true, 'allowPillarChange' => true, 'pillars' => $pillars, 'currentPillarId' => $program->pillar_id])
                     </div>
                 @endif
                 </div>
+            </section>
+        @endif
+
+        @if($program->exists && ! $isSuperAdmin && ! in_array($program->status, ['selesai', 'completed'], true))
+            <section class="program-card">
+                <h2 class="program-section-title">Alokasi Anggaran per TPB</h2>
+                <p class="mb-4 text-sm text-slate-600">Masukkan alokasi rencana dan realisasi secara manual. Nilai realisasi digunakan untuk menghitung sisa pagu RKA TPB.</p>
+                <form method="POST" action="{{ route('admin.programs.tpb-allocations.update', $program) }}" class="space-y-4">
+                    @csrf
+                    @method('PUT')
+                    <div class="space-y-3" data-tpb-allocation-list>
+                        @foreach($program->tpbAllocations as $index => $allocation)
+                            <div class="grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-12" data-tpb-allocation-row>
+                                <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-5"><span>TPB</span><select class="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900" name="allocations[{{ $index }}][tpb_dashboard_id]" required><option value="">Pilih TPB</option>@foreach($tpbOptions as $tpb)<option value="{{ $tpb->id }}" @selected($allocation->tpb_dashboard_id === $tpb->id)>{{ $tpb->nomor_tpb }} — {{ $tpb->nama_tpb }}</option>@endforeach</select></label>
+                                <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Tahun</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="number" name="allocations[{{ $index }}][tahun]" min="1900" max="2100" value="{{ $allocation->tahun }}" required></label>
+                                <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Rencana (Rp)</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="text" inputmode="numeric" data-rupiah-input name="allocations[{{ $index }}][rencana_anggaran]" value="{{ $money(old("allocations.{$index}.rencana_anggaran", $allocation->rencana_anggaran)) }}" required></label>
+                                <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Realisasi (Rp)</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="text" inputmode="numeric" data-rupiah-input name="allocations[{{ $index }}][realisasi_anggaran]" value="{{ $money(old("allocations.{$index}.realisasi_anggaran", $allocation->realisasi_anggaran)) }}"></label>
+                                <button type="button" class="program-remove-item tpb-allocation-remove inline-flex h-10 w-full items-center justify-center rounded-lg px-1 text-center md:col-span-1 md:justify-self-end" data-remove-tpb-allocation>Hapus Alokasi</button>
+                            </div>
+                        @endforeach
+                    </div>
+                    <template data-tpb-allocation-template>
+                        <div class="grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-12" data-tpb-allocation-row>
+                            <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-5"><span>TPB</span><select class="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900" required data-allocation-field="tpb_dashboard_id"><option value="">Pilih TPB</option>@foreach($tpbOptions as $tpb)<option value="{{ $tpb->id }}">{{ $tpb->nomor_tpb }} — {{ $tpb->nama_tpb }}</option>@endforeach</select></label>
+                            <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Tahun</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="number" min="1900" max="2100" value="{{ $program->tanggal_program?->year ?? now()->year }}" required data-allocation-field="tahun"></label>
+                            <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Rencana (Rp)</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="text" inputmode="numeric" data-rupiah-input value="0" required data-allocation-field="rencana_anggaran"></label>
+                            <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Realisasi (Rp)</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="text" inputmode="numeric" data-rupiah-input data-allocation-field="realisasi_anggaran"></label>
+                            <button type="button" class="program-remove-item tpb-allocation-remove inline-flex h-10 w-full items-center justify-center rounded-lg px-1 text-center md:col-span-1 md:justify-self-end" data-remove-tpb-allocation>Hapus Alokasi</button>
+                        </div>
+                    </template>
+                    <div class="flex flex-wrap gap-3">
+                        <button type="button" class="program-blue" data-add-tpb-allocation>Tambah TPB</button>
+                        <button type="submit" class="program-blue">Simpan Alokasi TPB</button>
+                    </div>
+                </form>
             </section>
         @endif
 
@@ -542,40 +797,91 @@
                     </section>
                     <section class="verification-detail-group">
                         <h3 class="verification-detail-title">04 Usulan Jenis Bantuan</h3>
-                    @if(in_array('uang', $program->jenis_bantuan_verifikasi ?? [], true))
-                        <div class="verification-detail-assistance">
-                            <h4 class="verification-detail-assistance-title">Uang</h4>
-                            <div>Sumber: {{ $program->sumber_pencairan === 'lainnya' ? $program->sumber_pencairan_lainnya : ($program->sumber_pencairan === 'kas_bon' ? 'Kasbon' : ucfirst(str_replace('_', ' ', $program->sumber_pencairan ?? '-'))) }}</div>
-                            <div>Nama Pemilik Rekening: {{ $program->nama_pemilik_rekening ?: '-' }}</div>
-                            <div>Nomor Rekening: {{ $program->nomor_rekening ?: '-' }}</div>
-                            <div>Nama Bank: {{ $program->nama_bank ?: '-' }}</div>
-                        </div>
-                    @endif
-                    @if(in_array('barang', $program->jenis_bantuan_verifikasi ?? [], true))
-                        <div class="verification-detail-assistance">
-                            <h4 class="verification-detail-assistance-title">Barang</h4>
-                            <div>Jalur: {{ $program->jalur_pengadaan_barang === 'barang_bekas' ? 'Barang Bekas Tidak Terpakai / Sisa Produksi' : 'Proses Pengadaan' }}</div>
-                            @if($program->jalur_pengadaan_barang === 'proses_pengadaan')
-                                <div>Sub-jalur: {{ $program->sub_jalur_pengadaan === 'non_logistik' ? 'Non Logistik (Kasbon / Pembelian Barang Langsung)' : 'Logistik' }}</div>
-                                @foreach($program->verificationVendors->where('tipe', 'barang') as $vendor)
-                                    <div>{{ $vendor->nama_vendor }} — {{ $vendor->rincian_barang }}{{ $vendor->harga !== null ? ' — Rp '.number_format((float) $vendor->harga, 0, ',', '.') : '' }}</div>
-                                @endforeach
-                            @else
-                                <div>Sumber Barang: {{ $program->sumber_barang ?: '-' }}</div>
-                                <div>Deskripsi Barang: {{ $program->deskripsi_barang ?: '-' }}</div>
-                            @endif
-                        </div>
-                    @endif
-                    @if(in_array('jasa', $program->jenis_bantuan_verifikasi ?? [], true))
-                        <div class="verification-detail-assistance">
-                            <h4 class="verification-detail-assistance-title">Jasa</h4>
-                            <div>Kategori: {{ $program->kategori_jasa === 'non_logistik' ? 'Non Logistik (Kasbon / Pembayaran Jasa Langsung)' : ucfirst(str_replace('_', ' ', $program->kategori_jasa ?? '-')) }}</div>
-                            <div>Keterangan Jasa: {{ $program->keterangan_jasa_verifikasi ?: '-' }}</div>
-                            @foreach($program->verificationVendors->where('tipe', 'jasa') as $vendor)
-                                <div>{{ $vendor->nama_vendor }} — {{ $vendor->rincian_jasa }}{{ $vendor->harga !== null ? ' — Rp '.number_format((float) $vendor->harga, 0, ',', '.') : '' }}</div>
-                            @endforeach
-                        </div>
-                    @endif
+                        @php
+                            $verificationAssistanceRows = [];
+                            if (in_array('uang', $program->jenis_bantuan_verifikasi ?? [], true)) {
+                                $cashDetails = collect([
+                                    filled($program->sumber_pencairan) ? 'Sumber: '.($program->sumber_pencairan === 'lainnya' ? $program->sumber_pencairan_lainnya : ucfirst(str_replace('_', ' ', $program->sumber_pencairan))) : null,
+                                    filled($program->nama_bank) ? 'Bank: '.$program->nama_bank : null,
+                                ])->filter()->implode(' · ');
+                                $verificationAssistanceRows[] = [
+                                    'type' => 'Bantuan Uang Tunai',
+                                    'details' => $cashDetails,
+                                    'amount' => $program->nominal_uang_tunai,
+                                    'recipient' => $program->nama_pemilik_rekening,
+                                    'account' => $program->nomor_rekening,
+                                ];
+                            }
+                            if (in_array('barang', $program->jenis_bantuan_verifikasi ?? [], true)) {
+                                $goodsVendors = $program->verificationVendors->where('tipe', 'barang');
+                                if ($goodsVendors->isNotEmpty()) {
+                                    foreach ($goodsVendors as $vendor) {
+                                        $verificationAssistanceRows[] = [
+                                            'type' => 'Barang',
+                                            'details' => collect([$vendor->nama_vendor, $vendor->rincian_barang])->filter()->implode(' · '),
+                                            'amount' => $vendor->harga,
+                                            'recipient' => '',
+                                            'account' => '',
+                                        ];
+                                    }
+                                } else {
+                                    $verificationAssistanceRows[] = [
+                                        'type' => 'Barang',
+                                        'details' => collect([
+                                            $program->jalur_pengadaan_barang === 'barang_bekas' ? 'Barang bekas' : 'Proses pengadaan',
+                                            $program->sumber_barang,
+                                            $program->deskripsi_barang,
+                                        ])->filter()->implode(' · '),
+                                        'amount' => null,
+                                        'recipient' => '',
+                                        'account' => '',
+                                    ];
+                                }
+                            }
+                            if (in_array('jasa', $program->jenis_bantuan_verifikasi ?? [], true)) {
+                                $serviceVendors = $program->verificationVendors->where('tipe', 'jasa');
+                                if ($serviceVendors->isNotEmpty()) {
+                                    foreach ($serviceVendors as $vendor) {
+                                        $verificationAssistanceRows[] = [
+                                            'type' => 'Jasa',
+                                            'details' => collect([$vendor->nama_vendor, $vendor->rincian_jasa])->filter()->implode(' · '),
+                                            'amount' => $vendor->harga,
+                                            'recipient' => '',
+                                            'account' => '',
+                                        ];
+                                    }
+                                } else {
+                                    $verificationAssistanceRows[] = [
+                                        'type' => 'Jasa',
+                                        'details' => collect([$program->kategori_jasa, $program->keterangan_jasa_verifikasi])->filter()->implode(' · '),
+                                        'amount' => null,
+                                        'recipient' => '',
+                                        'account' => '',
+                                    ];
+                                }
+                            }
+                        @endphp
+                        @if($verificationAssistanceRows)
+                            <div class="program-assistance-table-wrap">
+                                <table class="program-assistance-table">
+                                    <thead><tr><th>No</th><th>Jenis Bantuan</th><th>Rincian / Nama Item</th><th class="number">Nilai Usulan</th><th>Nama Penerima Bantuan</th><th>Nomor Rekening Penerima</th></tr></thead>
+                                    <tbody>
+                                        @foreach($verificationAssistanceRows as $row)
+                                            <tr>
+                                                <td>{{ $loop->iteration }}</td>
+                                                <td>{{ $row['type'] }}</td>
+                                                <td>{{ $row['details'] }}</td>
+                                                <td class="number">{{ $row['amount'] === null ? '' : 'Rp '.number_format((float) $row['amount'], 0, ',', '.') }}</td>
+                                                <td>{{ $row['recipient'] }}</td>
+                                                <td>{{ $row['account'] }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @else
+                            <p class="text-sm text-slate-500">Belum ada usulan jenis bantuan.</p>
+                        @endif
                     </section>
                 </div>
             @endif
@@ -583,7 +889,7 @@
             @if($isSuperAdmin && $program->status === 'menunggu_review_survei')
                 <div class="mt-5 border-t border-slate-200 pt-5">
                     <h3 class="program-subsection-title">Review Verifikasi Program</h3>
-                    @include('admin.programs.partials.review-form', ['action' => route('superadmin.programs.review-survei', $program), 'allowReject' => true])
+                    @include('admin.programs.partials.review-form', ['action' => route('superadmin.programs.review-survei', $program), 'allowReject' => true, 'allowPillarChange' => true, 'pillars' => $pillars, 'currentPillarId' => $program->pillar_id])
                 </div>
             @endif
                 </div>
@@ -599,7 +905,9 @@
                         'stageStatus' => $statusLabels[$program->status] ?? 'Sedang Dikerjakan',
                     ])
                     <div id="stage-2-edit-content" class="stage-card-body" x-show="open" x-transition x-cloak>
-                    @php($survey = $documents->firstWhere('document_type', 'kelengkapan_survei'))
+                    @php
+                        $survey = $documents->firstWhere('document_type', 'kelengkapan_survei');
+                    @endphp
                     <form id="survey-form" method="POST" enctype="multipart/form-data" action="{{ route('admin.programs.tahap2.store', $program) }}">
                         @csrf
                         <div class="verification-layout">
@@ -632,6 +940,9 @@
                             </section>
 
                             <section class="verification-box">
+                                @php
+                                    $selectedTpbBudget = $tpbBudgetData[$program->tpb_dashboard_id] ?? ['pagu' => 0, 'realisasi' => 0];
+                                @endphp
                                 <header class="verification-box-header">
                                     <span class="verification-box-number">02</span>
                                     <div>
@@ -641,16 +952,26 @@
                                 </header>
                                 <div class="verification-fields-grid">
                                     <div class="program-field">
-                                        <label for="no-tpb">Kategori Program (No. TPB)</label>
-                                        <input id="no-tpb" name="no_tpb" value="{{ old('no_tpb', $program->no_tpb) }}" placeholder="Contoh: TPB 4 - Pendidikan Berkualitas">
+                                        <label for="no-tpb">TPB</label>
+                                        <select id="no-tpb" name="tpb_dashboard_id" data-tpb-budget-select>
+                                            <option value="">Pilih TPB</option>
+                                            @foreach($tpbOptions as $tpb)
+                                                @php
+                                                    $tpbBudget = $tpbBudgetData[$tpb->id] ?? ['pagu' => 0, 'realisasi' => 0];
+                                                @endphp
+                                                <option value="{{ $tpb->id }}" data-pagu="{{ $tpbBudget['pagu'] }}" data-realisasi="{{ $tpbBudget['realisasi'] }}" @selected((string) old('tpb_dashboard_id', $program->tpb_dashboard_id) === (string) $tpb->id)>{{ $tpb->nomor_tpb }} — {{ $tpb->nama_tpb }}</option>
+                                            @endforeach
+                                        </select>
                                     </div>
                                     <div class="program-field">
                                         <label for="jenis-program-tpb">Jenis Program (Dalam TPB)</label>
                                         <input id="jenis-program-tpb" name="jenis_program_tpb" value="{{ old('jenis_program_tpb', $program->jenis_program_tpb) }}" placeholder="Masukkan rincian sub-program">
                                     </div>
                                     <div class="program-field">
-                                        <label for="sisa-anggaran">Sisa Anggaran (Rp)</label>
-                                        <input id="sisa-anggaran" name="sisa_anggaran" inputmode="numeric" value="{{ old('sisa_anggaran', $money($program->sisa_anggaran)) }}" placeholder="Contoh: 10.000.000">
+                                        <span>Sisa Anggaran TPB (Rp)</span>
+                                        <output id="sisa-anggaran-display" class="block font-semibold text-slate-900" aria-live="polite">Rp {{ number_format((float) max(0, $selectedTpbBudget['pagu'] - $selectedTpbBudget['realisasi']), 0, ',', '.') }}</output>
+                                        <input id="sisa-anggaran" name="sisa_anggaran" type="hidden" data-tpb-remaining value="{{ max(0, $selectedTpbBudget['pagu'] - $selectedTpbBudget['realisasi']) }}">
+                                        <small class="text-slate-500">Pagu RKA TPB dikurangi realisasi pada bulan {{ $tpbBudgetMonth }} tahun {{ $tpbBudgetYear }}.</small>
                                     </div>
                                 </div>
                             </section>
@@ -696,7 +1017,7 @@
                                     </div>
                                 </header>
                                 <div class="program-assistance-options verification-assistance-options grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                    @foreach(['uang' => 'Uang', 'barang' => 'Barang', 'jasa' => 'Jasa'] as $type => $label)
+                                    @foreach(['uang' => 'Bantuan Uang Tunai', 'barang' => 'Barang', 'jasa' => 'Jasa'] as $type => $label)
                                         <label class="program-assistance-check">
                                             <input type="checkbox" name="jenis_bantuan_verifikasi[]" value="{{ $type }}" @checked(in_array($type, $selectedVerificationAssistance, true)) data-verification-toggle="{{ $type }}">
                                             <span>{{ $label }}</span>
@@ -705,7 +1026,7 @@
                                 </div>
 
                                 <div class="verification-subcategory mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 {{ in_array('uang', $selectedVerificationAssistance, true) ? '' : 'program-hidden' }}" data-verification-fields="uang">
-                                    <h4 class="verification-subcategory-title"><span>U</span> Uang</h4>
+                                    <h4 class="verification-subcategory-title"><span>U</span> Bantuan Uang Tunai</h4>
                                     <div class="verification-fields-grid">
                                         <div class="program-field verification-full-width">
                                             <span>Sumber / Mekanisme Pencairan <span aria-hidden="true">*</span></span>
@@ -721,8 +1042,8 @@
                                         </div>
                                         <div class="verification-account-grid verification-full-width grid grid-cols-1 gap-3 md:grid-cols-3">
                                             <div class="program-field">
-                                                <label class="text-sm font-semibold text-slate-700" for="nama-pemilik-rekening">Nama Pemilik Rekening <span aria-hidden="true">*</span></label>
-                                                <input class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm" id="nama-pemilik-rekening" type="text" name="nama_pemilik_rekening" value="{{ old('nama_pemilik_rekening', $program->nama_pemilik_rekening) }}" placeholder="Sesuai buku rekening">
+                                                <label class="text-sm font-semibold text-slate-700" for="nama-pemilik-rekening">Nama Penerima Bantuan <span aria-hidden="true">*</span></label>
+                                                <input class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm" id="nama-pemilik-rekening" type="text" name="nama_pemilik_rekening" value="{{ old('nama_pemilik_rekening', $program->nama_pemilik_rekening) }}" placeholder="Nama penerima bantuan">
                                             </div>
                                             <div class="program-field">
                                                 <label class="text-sm font-semibold text-slate-700" for="nomor-rekening">Nomor Rekening <span aria-hidden="true">*</span></label>
@@ -770,7 +1091,7 @@
                                                         </div>
                                                         <div class="program-field">
                                                             <label for="vendor-{{ $index }}-harga">Harga (Rp) <span aria-hidden="true">*</span></label>
-                                                            <input id="vendor-{{ $index }}-harga" name="vendors[{{ $index }}][harga]" inputmode="numeric" value="{{ $vendor['harga'] ?? '' }}" placeholder="Masukkan harga">
+                                                            <input id="vendor-{{ $index }}-harga" name="vendors[{{ $index }}][harga]" type="text" inputmode="numeric" data-rupiah-input value="{{ $vendor['harga'] ?? '' }}" placeholder="Masukkan harga">
                                                         </div>
                                                         <button class="program-remove-item" type="button" data-remove-item>Hapus</button>
                                                     </div>
@@ -823,7 +1144,7 @@
                                                         </div>
                                                         <div class="program-field">
                                                             <label for="service-vendor-{{ $index }}-harga">Harga (Rp) <span aria-hidden="true">*</span></label>
-                                                            <input id="service-vendor-{{ $index }}-harga" name="service_vendors[{{ $index }}][harga]" inputmode="numeric" value="{{ $vendor['harga'] ?? '' }}" placeholder="Masukkan harga">
+                                                            <input id="service-vendor-{{ $index }}-harga" name="service_vendors[{{ $index }}][harga]" type="text" inputmode="numeric" data-rupiah-input value="{{ $vendor['harga'] ?? '' }}" placeholder="Masukkan harga">
                                                         </div>
                                                         <button class="program-remove-item" type="button" data-remove-item>Hapus</button>
                                                     </div>
@@ -898,7 +1219,9 @@
             @if(in_array($program->status, ['approved_fase1', 'pending_fase2', 'completed'], true))
                 <section class="program-card">
                     <h2 class="program-section-title">Proses BAST Program Lama</h2>
-                    @php($bast = $documents->firstWhere('document_type', 'bast'))
+                    @php
+                        $bast = $documents->firstWhere('document_type', 'bast');
+                    @endphp
                     @if($program->status === 'approved_fase1')
                         <p>{{ $program->fase2_rejected_reason ? 'BAST ditolak. Admin dapat mengunggah ulang dokumen.' : 'Menunggu Admin mengunggah dokumen BAST.' }}</p>
                     @elseif($bast)
@@ -924,7 +1247,7 @@
                     <form id="pengajuan-form" method="POST" action="{{ route('admin.programs.pengajuan.update', $program) }}">
                         @csrf
                         <div class="program-assistance-options stage3-route-options items-stretch grid grid-cols-1 gap-3 sm:grid-cols-3">
-                            @foreach(['uang_tunai_kas_bon' => 'Kasbon (Uang Tunai)', 'barang_pengadaan_logistik' => 'Pengadaan Barang Logistik (Barang)', 'barang_bekas_jasa' => 'Permintaan Barang Bekas Tidak Terpakai / Jasa'] as $value => $label)
+                            @foreach(['uang_tunai_kas_bon' => 'Kasbon (Bantuan Uang Tunai)', 'barang_pengadaan_logistik' => 'Pengadaan Barang Logistik (Barang)', 'barang_bekas_jasa' => 'Permintaan Barang Bekas Tidak Terpakai / Jasa'] as $value => $label)
                                 <label class="program-assistance-check">
                                     <input type="checkbox" name="jalur_pengajuan[]" value="{{ $value }}" @checked(in_array($value, $selectedRoutes, true))>
                                     <span>{{ $label }}</span>
@@ -935,7 +1258,13 @@
                     </form>
                     @else
                         <div class="program-readonly">
-                            @php($routeLabels = ['uang_tunai_kas_bon' => 'Kasbon (Uang Tunai)', 'barang_pengadaan_logistik' => 'Pengadaan Barang Logistik (Barang)', 'barang_bekas_jasa' => 'Permintaan Barang Bekas Tidak Terpakai / Jasa'])
+                        @php
+                            $routeLabels = [
+                                'uang_tunai_kas_bon' => 'Kasbon (Bantuan Uang Tunai)',
+                                'barang_pengadaan_logistik' => 'Pengadaan Barang Logistik (Barang)',
+                                'barang_bekas_jasa' => 'Permintaan Barang Bekas Tidak Terpakai / Jasa',
+                            ];
+                        @endphp
                             @forelse($program->jalur_pengajuan ?? [] as $route)
                                 <div>{{ $routeLabels[$route] ?? $route }}</div>
                             @empty
@@ -989,25 +1318,82 @@
                         'stageStatus' => $statusLabels[$program->status] ?? 'Pelaporan Akhir',
                     ])
                     <div id="stage-5-content" class="stage-card-body" x-show="open" x-transition x-cloak>
-                    @if($program->nama_program_laporan || $program->no_dokumen_laporan || $program->nilai_program_realisasi !== null)
+                    @php
+                        $stage5Financials = app(\App\Services\ProgramRealizationSummary::class)->forProgram($program);
+                    @endphp
+                    @if($program->nama_program_laporan || $program->no_dokumen_laporan || $program->nilai_program_realisasi !== null || $program->realisasi_bantuan_uang_tunai !== null || $program->nilai_uang_barang_bekas !== null || $actualAssistanceItems->isNotEmpty())
                         <div class="verification-detail-grid mb-5">
                             <div class="program-field"><span>Nama Program</span><strong>{{ $program->nama_program_laporan ?: $program->nama_program }}</strong></div>
-                            <div class="program-field"><span>Nilai Program (Realisasi)</span><strong>{{ $program->nilai_program_realisasi === null ? '-' : 'Rp '.number_format((float) $program->nilai_program_realisasi, 0, ',', '.') }}</strong></div>
+                            <div class="program-field"><span>Uang Real</span><strong>Rp {{ number_format((float) $stage5Financials['cash_real'], 0, ',', '.') }}</strong></div>
+                            <div class="program-field"><span>Nilai Valuasi</span><strong>Rp {{ number_format((float) $stage5Financials['valuation_total'], 0, ',', '.') }}</strong></div>
+                            <div class="program-field"><span>Nilai Uang Barang Bekas</span><strong>Rp {{ number_format((float) $stage5Financials['used_goods_value'], 0, ',', '.') }}</strong></div>
+                            <div class="program-field"><span>Total Realisasi Program</span><strong>Rp {{ number_format((float) $stage5Financials['total_realization'], 0, ',', '.') }}</strong></div>
                             <div class="program-field"><span>Nomor Dokumen</span><strong>{{ $program->no_dokumen_laporan ?: '-' }}</strong></div>
                             <div class="program-field"><span>Nama Dokumen</span><strong>{{ $program->nama_dokumen_laporan ?: '-' }}</strong></div>
                         </div>
+                        @if($actualAssistanceItems->isNotEmpty())
+                            <div class="mb-5 overflow-x-auto">
+                                <table class="w-full border-collapse text-left text-sm">
+                                    <thead><tr class="bg-slate-100"><th class="p-2">Jenis</th><th class="p-2">Rincian</th><th class="p-2">Jumlah</th><th class="p-2">Nilai</th><th class="p-2">Tanggal Keluar</th></tr></thead>
+                                    <tbody>
+                                        @foreach($actualAssistanceItems as $item)
+                                            <tr class="border-b border-slate-200">
+                                                <td class="p-2">{{ ucfirst($item->tipe) }}</td>
+                                                <td class="p-2">{{ $item->nama_item }}{{ filled($item->keterangan) ? ' — '.$item->keterangan : '' }}</td>
+                                                <td class="p-2">{{ $item->jumlah ?: '-' }}</td>
+                                                <td class="p-2">Rp {{ number_format((float) $item->nominal, 0, ',', '.') }}</td>
+                                                <td class="p-2">{{ $item->tanggal_keluar?->format('d-m-Y') ?: '-' }}</td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @endif
                     @endif
                     @if(! $isSuperAdmin && in_array($program->status, ['pelaksanaan', 'kasbon_disetujui', 'revisi_laporan_akhir'], true))
-                    @php($report = $documents->firstWhere('document_type', 'laporan_akhir'))
-                    @php($documentation = $documents->firstWhere('document_type', 'dokumentasi_kegiatan'))
-                    @php($activityPhotos = $documents->where('document_type', 'foto_kegiatan'))
+                    @php
+                        $report = $documents->firstWhere('document_type', 'laporan_akhir');
+                        $pist = $documents->firstWhere('document_type', 'pist');
+                        $documentation = $documents->firstWhere('document_type', 'dokumentasi_kegiatan');
+                        $activityPhotos = $documents->where('document_type', 'foto_kegiatan');
+                    @endphp
                     <form id="final-report-form" method="POST" enctype="multipart/form-data" action="{{ route('admin.programs.laporan-akhir.store', $program) }}">
                         @csrf
                         <div class="program-field"><label for="nama-program-laporan">Nama Program <span aria-hidden="true">*</span></label><input id="nama-program-laporan" name="nama_program_laporan" required value="{{ old('nama_program_laporan', $program->nama_program_laporan ?: $program->nama_program) }}"></div>
-                        <div class="program-field"><label for="nilai-program-realisasi">Nilai Program (Realisasi) (Rp) <span aria-hidden="true">*</span></label><input id="nilai-program-realisasi" name="nilai_program_realisasi" inputmode="numeric" required value="{{ old('nilai_program_realisasi', $money($program->nilai_program_realisasi ?? $program->realisasi_anggaran)) }}"></div>
+                        <div class="program-field"><label for="nilai-program-realisasi">Total Realisasi Program (Uang Real + Nilai Valuasi) (Rp)</label><input id="nilai-program-realisasi" type="text" name="nilai_program_realisasi" readonly data-rupiah-input data-total-realization value="{{ $money(old('nilai_program_realisasi', $stage5Financials['total_realization'])) }}"></div>
+                        <section class="my-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5" aria-labelledby="actual-assistance-heading">
+                            <h3 id="actual-assistance-heading" class="mb-4 text-lg font-bold text-slate-900">Realisasi Bantuan Tunai, Barang, dan Jasa</h3>
+                            <div class="program-field">
+                                <label for="realisasi-bantuan-uang-tunai">Uang Real — Bantuan Uang Tunai Tersalurkan (Rp)</label>
+                                <input id="realisasi-bantuan-uang-tunai" type="text" inputmode="numeric" data-rupiah-input name="realisasi_bantuan_uang_tunai" value="{{ $money(old('realisasi_bantuan_uang_tunai', $program->realisasi_bantuan_uang_tunai)) }}">
+                            </div>
+                            <div class="program-field">
+                                <label for="nilai-uang-barang-bekas">Nilai Uang Barang Bekas (Rp)</label>
+                                <input id="nilai-uang-barang-bekas" type="text" inputmode="numeric" data-rupiah-input name="nilai_uang_barang_bekas" value="{{ $money(old('nilai_uang_barang_bekas', $program->nilai_uang_barang_bekas)) }}">
+                            </div>
+                            @foreach(['barang' => ['label' => 'Bantuan Barang Keluar', 'rows' => $actualGoodsRows], 'jasa' => ['label' => 'Bantuan Jasa Keluar', 'rows' => $actualServiceRows]] as $type => $assistanceGroup)
+                                <div class="mt-5">
+                                    <h4 class="mb-3 font-semibold text-slate-800">{{ $assistanceGroup['label'] }}</h4>
+                                    <div class="space-y-3" data-realized-assistance-list="{{ $type }}" data-next-index="{{ count($assistanceGroup['rows']) }}">
+                                        @foreach($assistanceGroup['rows'] as $index => $item)
+                                            <div class="grid gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-3" data-realized-assistance-row>
+                                                <label class="text-sm font-medium">Nama barang/jasa<input class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" name="realized_assistance_items[{{ $type }}][{{ $index }}][nama_item]" value="{{ $item['nama_item'] ?? '' }}" required></label>
+                                                <label class="text-sm font-medium">Jumlah<input class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" name="realized_assistance_items[{{ $type }}][{{ $index }}][jumlah]" value="{{ $item['jumlah'] ?? '' }}"></label>
+                                                <label class="text-sm font-medium">Nilai keluar (Rp)<input class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" type="text" inputmode="numeric" data-rupiah-input name="realized_assistance_items[{{ $type }}][{{ $index }}][nominal]" value="{{ $money($item['nominal'] ?? '') }}" required></label>
+                                                <label class="text-sm font-medium">Tanggal keluar<input class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" type="date" name="realized_assistance_items[{{ $type }}][{{ $index }}][tanggal_keluar]" value="{{ $item['tanggal_keluar'] ?? '' }}"></label>
+                                                <label class="text-sm font-medium sm:col-span-2">Keterangan<input class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" name="realized_assistance_items[{{ $type }}][{{ $index }}][keterangan]" value="{{ $item['keterangan'] ?? '' }}"></label>
+                                                <button type="button" class="self-end justify-self-start rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" data-remove-realized-assistance>Hapus rincian</button>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                    <button type="button" class="mt-3 rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50" data-add-realized-assistance="{{ $type }}">Tambah {{ strtolower($assistanceGroup['label']) }}</button>
+                                </div>
+                            @endforeach
+                        </section>
                         <div class="program-field"><label for="no-dokumen-laporan">Nomor Dokumen <span aria-hidden="true">*</span></label><input id="no-dokumen-laporan" name="no_dokumen_laporan" required value="{{ old('no_dokumen_laporan', $program->no_dokumen_laporan) }}"></div>
                         <div class="program-field"><label for="nama-dokumen-laporan">Nama Dokumen <span aria-hidden="true">*</span></label><input id="nama-dokumen-laporan" name="nama_dokumen_laporan" required value="{{ old('nama_dokumen_laporan', $program->nama_dokumen_laporan) }}"></div>
                         <div id="final-document-rows">
+                            <div class="program-doc-row"><strong>Dokumen PIST</strong><input name="report_documents[pist][nama]" value="{{ old('report_documents.pist.nama', $pist?->nama_dokumen) }}" placeholder="Masukkan nama dokumen PIST"><div class="program-file-picker"><input id="pist-file" type="file" name="report_documents[pist][file]" @if(! $pist) required @endif><label for="pist-file">Pilih File PIST</label><span class="program-filename" data-file-name>{{ $pist?->nama_file_asli ?: 'Belum ada file dipilih' }}</span></div><div class="program-file-actions">@if($pist)<a href="{{ route('admin.program-documents.download', $pist) }}">Unduh</a><button class="program-delete" type="submit" form="delete-document-{{ $pist->id }}">Hapus</button>@endif</div></div>
                             <div class="program-doc-row"><strong>Dokumen Realisasi</strong><input name="report_documents[laporan_akhir][nama]" value="{{ old('report_documents.laporan_akhir.nama', $report?->nama_dokumen) }}" placeholder="Masukkan nama dokumen"><div class="program-file-picker"><input id="report-file" type="file" name="report_documents[laporan_akhir][file]" @if(! $report) required @endif><label for="report-file">Pilih File</label><span class="program-filename" data-file-name>{{ $report?->nama_file_asli ?: 'Belum ada file dipilih' }}</span></div><div class="program-file-actions">@if($report)<a href="{{ route('admin.program-documents.download', $report) }}">Unduh</a><button class="program-delete" type="submit" form="delete-document-{{ $report->id }}">Hapus</button>@endif</div></div>
                             @foreach($documents->where('kategori_tahap', 'laporan_akhir')->where('document_type', 'lainnya') as $document)
                                 @include('admin.programs.partials.document-row', ['document' => $document, 'label' => $document->nama_dokumen, 'routePrefix' => 'admin', 'editable' => true])
@@ -1026,7 +1412,9 @@
                         <div class="mt-5">
                             <h3 class="program-subsection-title">Foto Kegiatan</h3>
                             @foreach($activityPhotos as $photo)
-                                @php($photoExtension = strtolower(pathinfo($photo->file_path, PATHINFO_EXTENSION)))
+                                @php
+                                    $photoExtension = strtolower(pathinfo($photo->file_path, PATHINFO_EXTENSION));
+                                @endphp
                                 <div class="program-doc-row">
                                     <strong>{{ $photo->nama_dokumen }}</strong>
                                     @if(in_array($photoExtension, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true))
@@ -1050,8 +1438,10 @@
                         <button class="program-blue" style="margin-top:12px">Simpan dan Ajukan Laporan Akhir</button>
                     </form>
                     @else
-                        @include('admin.programs.partials.stage-documents', ['stage' => 'laporan_akhir', 'documentsTitle' => 'Dokumen Pelaporan Akhir'])
-                        @include('admin.programs.partials.stage-documents', ['stage' => 'dokumentasi', 'documentsTitle' => 'Dokumen Laporan Kegiatan dan Foto'])
+                        @unless($program->is_historical_import)
+                            @include('admin.programs.partials.stage-documents', ['stage' => 'laporan_akhir', 'documentsTitle' => 'Dokumen Pelaporan Akhir'])
+                            @include('admin.programs.partials.stage-documents', ['stage' => 'dokumentasi', 'documentsTitle' => 'Dokumen Laporan Kegiatan dan Foto'])
+                        @endunless
                     @endif
                     @if($isSuperAdmin && in_array($program->status, ['pelaksanaan', 'kasbon_disetujui'], true) && $documents->whereIn('document_type', ['laporan_akhir', 'dokumentasi_kegiatan', 'foto_kegiatan'])->isEmpty())
                         <p class="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">Menunggu Admin mengunggah dokumen pelaporan akhir.</p>
@@ -1063,6 +1453,55 @@
                         </div>
                     @endif
                     </div>
+                </section>
+            @endif
+
+            @if($program->exists && $program->is_historical_import)
+                @php
+                    $archiveRoutePrefix = request()->routeIs('superadmin.*') ? 'superadmin' : 'admin';
+                    $archiveLabels = [
+                        'bast' => 'BAST',
+                        'pist' => 'PIST',
+                        'laporan_akhir' => 'Laporan Kegiatan',
+                        'dokumentasi_kegiatan' => 'Dokumentasi Kegiatan',
+                    ];
+                    $archiveDocuments = $documents->whereIn('document_type', array_keys($archiveLabels));
+                @endphp
+                <section class="program-card">
+                    <h2 class="program-section-title">Arsip Program Lampau</h2>
+                    <p class="mb-4 text-sm text-slate-600">Lampirkan dokumen susulan tanpa mengubah status akhir maupun nilai realisasi program.</p>
+                    @if($archiveDocuments->isNotEmpty())
+                        <div class="mb-5 overflow-x-auto">
+                            <table class="w-full border-collapse text-left text-sm">
+                                <thead><tr class="bg-slate-100"><th class="border p-2">Jenis Dokumen</th><th class="border p-2">Nama Dokumen</th><th class="border p-2">File</th><th class="border p-2">Tanggal Unggah</th></tr></thead>
+                                <tbody>
+                                    @foreach($archiveDocuments as $archiveDocument)
+                                        <tr>
+                                            <td class="border p-2">{{ $archiveLabels[$archiveDocument->document_type] }}</td>
+                                            <td class="border p-2">{{ $archiveDocument->nama_dokumen }}</td>
+                                            <td class="border p-2"><a class="font-semibold text-blue-700 underline" href="{{ route($archiveRoutePrefix.'.program-documents.download', $archiveDocument) }}">{{ $archiveDocument->nama_file_asli }}</a></td>
+                                            <td class="border p-2">{{ $archiveDocument->uploaded_at?->format('d-m-Y') ?: '-' }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <p class="mb-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Belum ada arsip susulan.</p>
+                    @endif
+                    <form method="POST" action="{{ route($archiveRoutePrefix.'.programs.archive-documents.store', $program) }}" enctype="multipart/form-data" class="space-y-4">
+                        @csrf
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            @foreach($archiveLabels as $documentType => $label)
+                                <label class="block text-sm font-semibold text-slate-700">
+                                    {{ $label }}
+                                    <input type="text" name="archive_names[{{ $documentType }}]" placeholder="Nama dokumen (opsional)" class="mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal">
+                                    <input type="file" name="archive_documents[{{ $documentType }}]" class="mt-2 block w-full text-sm font-normal text-slate-600">
+                                </label>
+                            @endforeach
+                        </div>
+                        <button type="submit" class="program-blue">Unggah Arsip Susulan</button>
+                    </form>
                 </section>
             @endif
 
@@ -1110,8 +1549,16 @@
 
     @if(! $isSuperAdmin)
     <script>
+        const surveyFile = document.querySelector('[data-survey-awal]');
+        let submitAttempted = false;
+        const updateInitialSurveyRequirement = () => {
+            if (!surveyFile) return;
+            const isPks = document.querySelector('input[name="tipe_kerjasama"]:checked')?.value === 'PKS';
+            surveyFile.required = submitAttempted && isPks && surveyFile.hasAttribute('data-required-for-submit');
+        };
         document.querySelectorAll('input[name="tipe_kerjasama"]').forEach((input) => input.addEventListener('change', () => {
             document.getElementById('jenis-kerjasama').value = input.value === 'NON PKS' ? 'non_pks' : 'pks';
+            updateInitialSurveyRequirement();
         }));
         document.querySelectorAll('input[name="jenis_pengajuan"]').forEach((input) => input.addEventListener('change', () => {
             const field = document.getElementById('mitra-field');
@@ -1211,7 +1658,7 @@
                 </div>
                 <div class="program-field">
                     <label for="${type}-vendor-${index}-harga">Harga (Rp) <span aria-hidden="true">*</span></label>
-                    <input id="${type}-vendor-${index}-harga" name="${isService ? 'service_vendors' : 'vendors'}[${index}][harga]" inputmode="numeric" placeholder="Masukkan harga">
+                    <input id="${type}-vendor-${index}-harga" name="${isService ? 'service_vendors' : 'vendors'}[${index}][harga]" type="text" inputmode="numeric" data-rupiah-input placeholder="Masukkan harga">
                 </div>
                 <button class="program-remove-item" type="button" data-remove-item>Hapus</button>
             `;
@@ -1321,32 +1768,57 @@
                 <input name="assistance_items[${type}][${index}][nama_item]" required placeholder="${isGoods ? 'Nama Barang' : 'Jenis / Rincian Layanan Jasa'}" aria-label="${isGoods ? 'Nama Barang' : 'Jenis Layanan Jasa'}">
                 ${isGoods
                     ? `<input name="assistance_items[barang][${index}][jumlah]" placeholder="Jumlah / Kuantitas"><input name="assistance_items[barang][${index}][keterangan]" placeholder="Keterangan (opsional)">`
-                    : `<input type="hidden" name="assistance_items[jasa][${index}][jumlah]" value=""><input name="assistance_items[jasa][${index}][keterangan]" placeholder="Keterangan (opsional)">`}
+                    : `<input type="hidden" name="assistance_items[jasa][${index}][jumlah]" value=""><input name="assistance_items[jasa][${index}][keterangan]" placeholder="Keterangan (opsional)"><input name="assistance_items[jasa][${index}][nomor_kontrak]" placeholder="Nomor kontrak jasa">`}
                 <button class="program-remove-item" type="button" data-remove-item>Hapus</button>
             `;
             list.appendChild(row);
         }));
+        const tpbAllocationList = document.querySelector('[data-tpb-allocation-list]');
+        const tpbAllocationTemplate = document.querySelector('[data-tpb-allocation-template]');
+        let nextTpbAllocationIndex = tpbAllocationList?.querySelectorAll('[data-tpb-allocation-row]').length || 0;
+        document.querySelector('[data-add-tpb-allocation]')?.addEventListener('click', () => {
+            if (!tpbAllocationList || !tpbAllocationTemplate) return;
+            const fragment = tpbAllocationTemplate.content.cloneNode(true);
+            fragment.querySelectorAll('[data-allocation-field]').forEach((input) => {
+                input.name = `allocations[${nextTpbAllocationIndex}][${input.dataset.allocationField}]`;
+            });
+            nextTpbAllocationIndex++;
+            tpbAllocationList.appendChild(fragment);
+        });
+        tpbAllocationList?.addEventListener('click', (event) => {
+            if (event.target.closest('[data-remove-tpb-allocation]')) {
+                event.target.closest('[data-tpb-allocation-row]').remove();
+            }
+        });
         document.querySelectorAll('[data-item-list]').forEach((list) => list.addEventListener('click', (event) => {
             if (event.target.closest('[data-remove-item]')) {
                 event.target.closest('.program-item-row').remove();
             }
         }));
-        const cashAmount = document.getElementById('nominal-uang-tunai');
-        cashAmount?.addEventListener('input', () => {
-            const digits = cashAmount.value.replace(/\D/g, '');
-            cashAmount.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-        });
-        ['sisa-anggaran', 'nilai-program-realisasi'].forEach((id) => {
-            const amount = document.getElementById(id);
-            amount?.addEventListener('input', () => {
-                const digits = amount.value.replace(/\D/g, '');
-                amount.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-            });
-        });
+        const formatRupiah = (value) => `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(Number(value) || 0))}`;
+        const parseRupiah = (value) => Number(String(value || '').replace(/\D/g, '')) || 0;
+        const tpbBudgetSelect = document.querySelector('[data-tpb-budget-select]');
+        const tpbRemainingField = document.querySelector('[data-tpb-remaining]');
+        const tpbRemainingDisplay = document.getElementById('sisa-anggaran-display');
+        const updateTpbRemaining = () => {
+            if (!tpbBudgetSelect || !tpbRemainingField) return;
+            const option = tpbBudgetSelect.selectedOptions[0];
+            const pagu = Number(option?.dataset.pagu || 0);
+            const realized = Number(option?.dataset.realisasi || 0);
+            const remaining = Math.max(0, Math.round(pagu - realized));
+            tpbRemainingField.value = String(remaining);
+            if (tpbRemainingDisplay) tpbRemainingDisplay.value = formatRupiah(remaining);
+        };
+        tpbBudgetSelect?.addEventListener('change', updateTpbRemaining);
+        updateTpbRemaining();
         document.querySelectorAll('button[name="action"]').forEach((button) => button.addEventListener('click', () => {
-            const proposalInput = document.querySelector('[data-required-for-submit]');
-            if (proposalInput) proposalInput.required = button.value === 'submit';
+            submitAttempted = button.value === 'submit';
+            document.querySelectorAll('[data-required-for-submit]').forEach((input) => {
+                if (input !== surveyFile) input.required = submitAttempted;
+            });
+            updateInitialSurveyRequirement();
         }));
+        updateInitialSurveyRequirement();
         document.querySelectorAll('[data-add-document]').forEach((button) => button.addEventListener('click', () => {
             const rows = document.getElementById(button.dataset.addDocument);
             const field = button.dataset.field;
@@ -1367,6 +1839,18 @@
             activityPhotoRows.appendChild(row);
         });
         const finalReportForm = document.getElementById('final-report-form');
+        const recalculateRealization = () => {
+            if (!finalReportForm) return;
+            const cash = parseRupiah(finalReportForm.querySelector('[name="realisasi_bantuan_uang_tunai"]')?.value);
+            const usedGoods = parseRupiah(finalReportForm.querySelector('[name="nilai_uang_barang_bekas"]')?.value);
+            const items = Array.from(finalReportForm.querySelectorAll('input[name^="realized_assistance_items["][name$="[nominal]"]'))
+                .reduce((total, input) => total + parseRupiah(input.value), 0);
+            const total = finalReportForm.querySelector('[data-total-realization]');
+            if (total) total.value = formatRupiah(cash + usedGoods + items);
+        };
+        finalReportForm?.addEventListener('input', recalculateRealization);
+        finalReportForm?.addEventListener('click', () => window.requestAnimationFrame(recalculateRealization));
+        recalculateRealization();
         const renderPhotoPreviews = () => {
             const preview = document.getElementById('activity-photo-preview');
             if (!preview || !finalReportForm) return;

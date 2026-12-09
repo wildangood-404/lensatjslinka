@@ -18,6 +18,7 @@ final class TjslSubmissionStatusFilter
             'revision' => 'Perlu Perbaikan',
             'rejected' => 'Ditolak',
             'completed' => 'Selesai',
+            'stopped' => 'Berhenti',
         ];
 
         if ($includeDraft) {
@@ -45,6 +46,7 @@ final class TjslSubmissionStatusFilter
             'menunggu_review_laporan_akhir' => 'Menunggu Review Laporan Akhir',
             'revisi_laporan_akhir' => 'Revisi Laporan Akhir',
             'selesai' => 'Selesai',
+            'berhenti' => 'Berhenti',
             'ditolak' => 'Ditolak',
         ];
 
@@ -92,6 +94,7 @@ final class TjslSubmissionStatusFilter
             'menunggu_review_laporan_akhir' => ['menunggu_review_laporan_akhir'],
             'revisi_laporan_akhir' => ['revisi_laporan_akhir'],
             'selesai' => ['selesai', 'completed'],
+            'berhenti', 'stopped' => ['berhenti'],
             'ditolak' => ['rejected_fase1', 'ditolak'],
             'waiting' => ['pending_fase1', 'pending_fase2', 'menunggu_review_proposal', 'menunggu_review_survei', 'menunggu_review_laporan_akhir', 'tertunda'],
             'approved_phase1' => ['approved_fase1', 'proposal_approve', 'survei_disetujui', 'pelaksanaan', 'kasbon_disetujui'],
@@ -109,7 +112,7 @@ final class TjslSubmissionStatusFilter
             'pending_fase1', 'approved_fase1', 'pending_fase2', 'rejected_fase1', 'completed',
             'menunggu_review_proposal', 'revisi', 'proposal_approve', 'menunggu_review_survei',
             'perbaikan', 'survei_disetujui', 'tertunda', 'pelaksanaan', 'kasbon_disetujui', 'kasbon_ditolak',
-            'menunggu_review_laporan_akhir', 'revisi_laporan_akhir', 'selesai', 'ditolak',
+            'menunggu_review_laporan_akhir', 'revisi_laporan_akhir', 'selesai', 'berhenti', 'ditolak',
         ];
     }
 
@@ -145,7 +148,8 @@ final class TjslSubmissionStatusFilter
             'kasbon_ditolak',
             'menunggu_review_laporan_akhir',
             'revisi_laporan_akhir',
-            'selesai' => $query->whereIn('status', self::statuses($filter)),
+            'selesai',
+            'berhenti' => $query->whereIn('status', self::statuses($filter)),
             'proposal_approve' => $query
                 ->whereIn('status', self::statuses($filter))
                 ->where(function (Builder $statusQuery): void {
@@ -175,6 +179,7 @@ final class TjslSubmissionStatusFilter
                     });
             }),
             'completed' => $query->whereIn('status', self::statuses('completed')),
+            'stopped' => $query->whereIn('status', self::statuses('stopped')),
             default => $query->whereIn('status', self::visibleStatuses('all', $includeDraft)),
         };
     }

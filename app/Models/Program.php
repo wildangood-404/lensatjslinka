@@ -28,6 +28,7 @@ class Program extends Model
         'menunggu_review_laporan_akhir',
         'revisi_laporan_akhir',
         'selesai',
+        'berhenti',
         'ditolak',
     ];
 
@@ -52,6 +53,7 @@ class Program extends Model
         'kasbon_disetujui',
         'menunggu_review_laporan_akhir',
         'selesai',
+        'berhenti',
     ];
 
     /**
@@ -70,6 +72,7 @@ class Program extends Model
         'kasbon_disetujui',
         'menunggu_review_laporan_akhir',
         'selesai',
+        'berhenti',
     ];
 
     protected $fillable = [
@@ -88,6 +91,7 @@ class Program extends Model
         'pilar_verifikasi',
         'kesesuaian_rka',
         'no_tpb',
+        'tpb_dashboard_id',
         'jenis_program_tpb',
         'sisa_anggaran',
         'kebutuhan_program',
@@ -110,6 +114,7 @@ class Program extends Model
         'catatan_operasional',
         'nama_program_laporan',
         'nilai_program_realisasi',
+        'nilai_valuasi_program',
         'no_dokumen_laporan',
         'nama_dokumen_laporan',
         'sasaran_program',
@@ -122,9 +127,13 @@ class Program extends Model
         'pic_nama',
         'pic_telepon',
         'realisasi_anggaran',
+        'realisasi_bantuan_uang_tunai',
+        'nilai_uang_barang_bekas',
+        'is_program_prioritas',
         'tujuan_program',
         'status',
         'is_archived',
+        'is_historical_import',
         'created_by',
         'submitted_at',
         'fase1_reviewed_by',
@@ -140,6 +149,8 @@ class Program extends Model
     {
         return [
             'is_archived' => 'boolean',
+            'is_historical_import' => 'boolean',
+            'is_program_prioritas' => 'boolean',
             'submitted_at' => 'datetime',
             'fase1_reviewed_at' => 'datetime',
             'fase2_reviewed_at' => 'datetime',
@@ -149,17 +160,35 @@ class Program extends Model
             'rencana_anggaran' => 'decimal:2',
             'sisa_anggaran' => 'decimal:2',
             'nilai_program_realisasi' => 'decimal:2',
+            'nilai_valuasi_program' => 'decimal:2',
             'jenis_bantuan' => 'array',
             'jenis_bantuan_verifikasi' => 'array',
             'jalur_pengajuan' => 'array',
             'nominal_uang_tunai' => 'integer',
             'realisasi_anggaran' => 'decimal:2',
+            'realisasi_bantuan_uang_tunai' => 'decimal:2',
+            'nilai_uang_barang_bekas' => 'decimal:2',
         ];
+    }
+
+    public function getJenisBantuanAttribute(mixed $value): array
+    {
+        return $this->normalizeAssistanceTypes($value, 'uang_tunai');
+    }
+
+    public function getJenisBantuanVerifikasiAttribute(mixed $value): array
+    {
+        return $this->normalizeAssistanceTypes($value, 'uang');
     }
 
     public function pillar(): BelongsTo
     {
         return $this->belongsTo(Pillar::class);
+    }
+
+    public function tpbDashboard(): BelongsTo
+    {
+        return $this->belongsTo(TpbDashboard::class);
     }
 
     public function creator(): BelongsTo
@@ -200,6 +229,21 @@ class Program extends Model
     public function assistanceItems(): HasMany
     {
         return $this->hasMany(ProgramAssistanceItem::class)->orderBy('id');
+    }
+
+    public function tpbAllocations(): HasMany
+    {
+        return $this->hasMany(ProgramTpbAllocation::class)->with('tpb')->orderBy('tahun')->orderBy('id');
+    }
+
+    public function pillarHistories(): HasMany
+    {
+        return $this->hasMany(ProgramPillarHistory::class)->with(['fromPillar', 'toPillar', 'changer'])->latest();
+    }
+
+    public function actualAssistanceItems(): HasMany
+    {
+        return $this->hasMany(ProgramActualAssistanceItem::class)->orderBy('tanggal_keluar')->orderBy('id');
     }
 
     public function verificationVendors(): HasMany
@@ -255,5 +299,30 @@ class Program extends Model
             || $this->jenis_kerjasama === 'non_pks'
             ? 'NON PKS'
             : 'PKS';
+    }
+
+    private function normalizeAssistanceTypes(mixed $value, string $cashValue): array
+    {
+        if (is_string($value)) {
+            $decoded = json_decode($value, true);
+            $value = json_last_error() === JSON_ERROR_NONE ? $decoded : [$value];
+        }
+
+        if (! is_array($value)) {
+            return [];
+        }
+
+        return collect($value)
+            ->filter(fn ($type): bool => is_string($type) && trim($type) !== '')
+            ->map(function (string $type) use ($cashValue): string {
+                $normalized = strtolower(trim(str_replace('_', ' ', $type)));
+
+                return in_array($normalized, ['uang', 'tunai', 'uang tunai', 'bantuan uang tunai'], true)
+                    ? $cashValue
+                    : $normalized;
+            })
+            ->unique()
+            ->values()
+            ->all();
     }
 }

@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Pillar;
 use App\Models\Program;
+use App\Models\TpbDashboard;
+use App\Models\TpbRkaBudget;
 use App\Models\User;
 use Database\Seeders\PillarSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -115,21 +117,43 @@ class ProgramSubmissionWorkflowTest extends TestCase
         $this->assertSame('Lokasi lama', $program->fresh()->lokasi_program);
         $this->assertSame('Tujuan lama', $program->fresh()->tujuan_program);
 
+        $economicPillar = Pillar::where('slug', 'ekonomi')->firstOrFail();
         $this->actingAs($this->superAdmin, 'superadmin')
-            ->post(route('superadmin.programs.review-proposal', $program), ['decision' => 'approve'])
+            ->post(route('superadmin.programs.review-proposal', $program), [
+                'decision' => 'approve',
+                'pillar_id' => $economicPillar->id,
+            ])
             ->assertRedirect();
         $this->assertSame('proposal_approve', $program->fresh()->status);
+        $this->assertSame($economicPillar->id, $program->fresh()->pillar_id);
+        $this->assertDatabaseHas('program_pillar_histories', [
+            'program_id' => $program->id,
+            'from_pillar_id' => $this->pillar->id,
+            'to_pillar_id' => $economicPillar->id,
+            'changed_by' => $this->superAdmin->id,
+        ]);
         $this->actingAs($this->admin, 'admin')
             ->get(route('admin.programs.show', $program))
             ->assertOk()
             ->assertSee('Pilar Final')
             ->assertSee('Usulan Jenis Bantuan')
-            ->assertSee('Kelengkapan Survei');
+            ->assertSee('Kelengkapan Survei')
+            ->assertSee('name="tpb_dashboard_id"', false)
+            ->assertSee('Sisa Anggaran TPB');
+
+        $tpb = TpbDashboard::create(['nomor_tpb' => 'TPB 4', 'nama_tpb' => 'Pendidikan Berkualitas']);
+        TpbRkaBudget::create([
+            'tpb_dashboard_id' => $tpb->id,
+            'tahun' => 2026,
+            'bulan' => 5,
+            'pagu_anggaran' => 12000000,
+        ]);
 
         $this->actingAs($this->admin, 'admin')
             ->post(route('admin.programs.tahap2.store', $program), [
                 'kesesuaian_rka' => 'CID',
                 'pilar_verifikasi' => 'Ekonomi',
+                'tpb_dashboard_id' => $tpb->id,
                 'no_tpb' => 'TPB 4 - Pendidikan Berkualitas',
                 'jenis_program_tpb' => 'Pendidikan vokasi',
                 'sisa_anggaran' => '8.000.000',
@@ -165,7 +189,14 @@ class ProgramSubmissionWorkflowTest extends TestCase
         $this->assertSame('menunggu_review_survei', $program->fresh()->status);
         $this->assertSame('Ekonomi', $program->fresh()->effective_pilar);
         $this->assertSame('Ekonomi', $program->fresh()->pillar->name);
-        $this->assertSame('8000000.00', $program->fresh()->sisa_anggaran);
+        $this->assertSame($tpb->id, $program->fresh()->tpb_dashboard_id);
+        $this->assertSame('TPB 4 — Pendidikan Berkualitas', $program->fresh()->no_tpb);
+        $this->assertSame('12000000.00', $program->fresh()->sisa_anggaran);
+        $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.programs.show', $program))
+            ->assertOk()
+            ->assertSeeText('Rp 12.000.000')
+            ->assertSee('data-rupiah-input', false);
         $this->assertDatabaseHas('program_verification_vendors', [
             'program_id' => $program->id,
             'tipe' => 'barang',
@@ -269,6 +300,7 @@ class ProgramSubmissionWorkflowTest extends TestCase
                 'nama_dokumen_laporan' => 'Laporan Realisasi Program',
                 'report_documents' => [
                     'laporan_akhir' => ['nama' => 'Laporan', 'file' => UploadedFile::fake()->createWithContent('laporan.csv', 'final')],
+                    'pist' => ['nama' => 'PIST', 'file' => UploadedFile::fake()->createWithContent('pist.pdf', 'pist')],
                 ],
                 'documentation_documents' => [
                     'dokumentasi_kegiatan' => ['nama' => 'Dokumentasi', 'file' => UploadedFile::fake()->createWithContent('foto.bin', 'activity')],
@@ -393,6 +425,23 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ->assertSessionHasErrors('documents.proposal_pengajuan_program.file');
     }
 
+    public function test_pks_submission_requires_an_initial_survey_document(): void
+    {
+        $payload = $this->programPayload([
+            'documents' => [
+                'proposal_pengajuan_program' => [
+                    'nama' => 'Proposal',
+                    'file' => UploadedFile::fake()->createWithContent('proposal.pdf', 'proposal'),
+                ],
+            ],
+        ]);
+        unset($payload['documents']['survei_awal']);
+
+        $this->actingAs($this->admin, 'admin')
+            ->post(route('admin.programs.store'), $payload)
+            ->assertSessionHasErrors('documents.survei_awal.file');
+    }
+
     public function test_submission_requires_assistance_details_and_external_letter_fields(): void
     {
         $payload = $this->programPayload([
@@ -512,6 +561,7 @@ class ProgramSubmissionWorkflowTest extends TestCase
             'nama_dokumen_laporan' => 'Laporan Pelaksanaan',
             'report_documents' => [
                 'laporan_akhir' => ['nama' => 'Dokumen Realisasi', 'file' => UploadedFile::fake()->createWithContent('realisasi.txt', 'realization')],
+                'pist' => ['nama' => 'PIST', 'file' => UploadedFile::fake()->createWithContent('pist.pdf', 'pist')],
             ],
             'documentation_documents' => [
                 'dokumentasi_kegiatan' => ['nama' => 'Laporan Kegiatan', 'file' => UploadedFile::fake()->createWithContent('kegiatan.txt', 'activity')],
@@ -664,6 +714,11 @@ class ProgramSubmissionWorkflowTest extends TestCase
         $this->assertSame('25000000.00', $program->rencana_anggaran);
         $this->assertSame('2026-04-20', $program->tanggal_program->format('Y-m-d'));
         $this->assertDatabaseCount('program_assistance_items', 3);
+        $program->update(['nilai_valuasi_program' => 1800]);
+        $program->actualAssistanceItems()->createMany([
+            ['tipe' => 'barang', 'nama_item' => 'Kursi', 'jumlah' => '10 Unit', 'nominal' => 1000],
+            ['tipe' => 'jasa', 'nama_item' => 'Pelatihan UMKM', 'jumlah' => '1 hari', 'nominal' => 500],
+        ]);
 
         $this->actingAs($this->admin, 'admin')
             ->get(route('admin.programs.show', $program))
@@ -673,6 +728,22 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ->assertSeeText('19/03/2026')
             ->assertSeeText('20/04/2026')
             ->assertSeeText('25.000.000')
+            ->assertSee('program-assistance-table', false)
+            ->assertSeeText('Jenis Bantuan')
+            ->assertSeeText('Rincian / Nama Item')
+            ->assertSeeText('Jumlah / Kuantitas')
+            ->assertSeeText('Nominal / Nilai Usulan')
+            ->assertSeeText('Rp 1.000')
+            ->assertSeeText('Rp 500')
+            ->assertSeeText('Total Nilai Valuasi (Barang & Jasa)')
+            ->assertSeeText('Rp 1.800')
+            ->assertSeeText('Total Bantuan Uang Tunai')
+            ->assertSeeText('Internal / Pengadaan')
+            ->assertSeeText('Tidak berlaku')
+            ->assertSee('grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-12', false)
+            ->assertSee('md:col-span-5', false)
+            ->assertSeeText('1 Paket')
+            ->assertDontSee('Realisasi Anggaran')
             ->assertSeeText('Kursi')
             ->assertSeeText('10 Unit')
             ->assertSeeText('Pelatihan UMKM')
@@ -688,11 +759,56 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ->assertSee('19/03/2026')
             ->assertSee('20/04/2026')
             ->assertSee('25.000.000')
+            ->assertSee('program-assistance-table', false)
+            ->assertSeeText('Jenis Bantuan')
+            ->assertSeeText('Rincian / Nama Item')
+            ->assertSeeText('Jumlah / Kuantitas')
+            ->assertSeeText('Nominal / Nilai Usulan')
+            ->assertSeeText('1 Paket')
+            ->assertSeeText('Total Bantuan Uang Tunai')
+            ->assertDontSee('Realisasi Anggaran')
             ->assertSee('Kursi')
             ->assertSee('10 Unit')
             ->assertSee('Pelatihan UMKM')
             ->assertSee('Ani Putri')
             ->assertSee('081234567890');
+    }
+
+    public function test_tpb_rka_budget_page_saves_distinct_monthly_values(): void
+    {
+        $tpb = TpbDashboard::create(['nomor_tpb' => 'TPB 5', 'nama_tpb' => 'Inovasi dan Infrastruktur']);
+        $year = (int) now()->year;
+
+        $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.tpb-rka.index', ['tahun' => $year, 'bulan' => 3]))
+            ->assertOk()
+            ->assertSeeText('Maret '.$year)
+            ->assertSeeText('TPB 5 — Inovasi dan Infrastruktur')
+            ->assertSee('name="bulan"', false);
+
+        foreach ([3 => 12000, 4 => 18000] as $month => $amount) {
+            $this->post(route('admin.tpb-rka.store'), [
+                'tahun' => $year,
+                'bulan' => $month,
+                'budgets' => [
+                    ['tpb_dashboard_id' => $tpb->id, 'pagu_anggaran' => $amount],
+                ],
+            ])->assertRedirect(route('admin.tpb-rka.index', ['tahun' => $year, 'bulan' => $month]));
+        }
+
+        $this->assertDatabaseCount('tpb_rka_budgets', 2);
+        $this->assertDatabaseHas('tpb_rka_budgets', [
+            'tpb_dashboard_id' => $tpb->id,
+            'tahun' => $year,
+            'bulan' => 3,
+            'pagu_anggaran' => 12000,
+        ]);
+        $this->assertDatabaseHas('tpb_rka_budgets', [
+            'tpb_dashboard_id' => $tpb->id,
+            'tahun' => $year,
+            'bulan' => 4,
+            'pagu_anggaran' => 18000,
+        ]);
     }
 
     private function programPayload(array $overrides = []): array
@@ -707,11 +823,19 @@ class ProgramSubmissionWorkflowTest extends TestCase
             'tanggal_program' => '2026-04-20',
             'jenis_bantuan' => ['uang_tunai'],
             'nominal_uang_tunai' => '10.000.000',
+            'nama_pemilik_rekening' => 'Ani Putri',
+            'nomor_rekening' => '1234567890',
+            'nama_bank' => 'Bank Mandiri',
             'no_surat' => '123/INKA/2026',
             'tanggal_surat' => '2026-03-19',
             'pic_nama' => 'Ani Putri',
             'pic_telepon' => '081234567890',
-            'documents' => [],
+            'documents' => [
+                'survei_awal' => [
+                    'nama' => 'Survei Awal',
+                    'file' => UploadedFile::fake()->createWithContent('survei.pdf', 'survey'),
+                ],
+            ],
             'action' => 'submit',
         ], $overrides);
     }

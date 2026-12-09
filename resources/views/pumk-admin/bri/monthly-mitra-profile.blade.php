@@ -1,8 +1,15 @@
-<x-layouts.pumk-admin :title="'Profil UMKM Binaan Via BRI - '.$mitra->nama_mitra">
+@php
+    $isSuperAdminView = request()->routeIs('superadmin.*');
+    $indexRouteName = $isSuperAdminView ? 'superadmin.umkm-binaan-bri.index' : 'pumk-admin.umkm-binaan-bri.index';
+@endphp
+<x-dynamic-component :component="$isSuperAdminView ? 'layouts.admin' : 'layouts.pumk-admin'" :title="'Profil UMKM Binaan Via BRI - '.$mitra->nama_mitra">
     @include('pumk-admin.partials.module-styles')
+    @if($isSuperAdminView)
+        @include('pumk-admin.partials.superadmin-readonly-styles')
+    @endif
 
     @php
-        $formatAmount = static fn ($value) => $value === null ? '—' : 'Rp'.number_format((float) $value, 0, ',', '.');
+        $formatAmount = static fn ($value) => $value === null ? '—' : 'Rp '.number_format((float) $value, 0, ',', '.');
         $formatDate = static fn ($value) => $value ? \Illuminate\Support\Carbon::parse($value)->format('d/m/Y') : '—';
         $fieldGroups = [
             'Identitas & Lokasi Mitra' => [
@@ -36,7 +43,8 @@
                 <p class="pumk-page-subtitle">{{ $mitra->nama_mitra }} · Laporan {{ $months[$selectedMonth] }} {{ $selectedYear }}</p>
             </div>
             <div class="pumk-page-header-actions">
-                <a href="{{ route('pumk-admin.umkm-binaan-bri.index', ['bulan' => $selectedMonth, 'tahun' => $selectedYear]) }}" class="pumk-secondary-button">Kembali ke daftar</a>
+                <a href="{{ route($indexRouteName, ['bulan' => $selectedMonth, 'tahun' => $selectedYear]) }}" class="pumk-secondary-button print:hidden">Kembali ke daftar</a>
+                <button type="button" class="pumk-secondary-button print:hidden" onclick="window.print()">Cetak</button>
                 @include('pumk-admin.partials.partner-logos', ['showBri' => true])
             </div>
         </div>
@@ -109,4 +117,4 @@
             </section>
         @endforeach
     </div>
-</x-layouts.pumk-admin>
+</x-dynamic-component>

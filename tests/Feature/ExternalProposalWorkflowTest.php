@@ -16,13 +16,16 @@ class ExternalProposalWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_public_home_offers_proposal_submission_and_guest_can_submit_pdf(): void
+    public function test_guest_home_opens_login_and_guest_can_submit_pdf_via_proposal_form(): void
     {
         Storage::fake('local');
         $this->get('/')
             ->assertOk()
-            ->assertSee('Ajukan Proposal Kegiatan / Program')
-            ->assertDontSee('@click="loginOpen = true"', false);
+            ->assertSee('action="'.route('login.store').'"', false)
+            ->assertDontSee('Portal Informasi TJSL &amp; PUMK', false);
+        $this->get(route('external-proposals.create'))
+            ->assertOk()
+            ->assertSee('Ajukan Proposal Kegiatan / Program');
 
         $this->post(route('external-proposals.store'), $this->submission())
             ->assertRedirect(route('external-proposals.create'))
@@ -182,7 +185,10 @@ class ExternalProposalWorkflowTest extends TestCase
             'deskripsi_kegiatan' => 'Pelatihan literasi digital untuk warga.',
             'contact_person' => 'Dewi',
             'no_wa_pic' => '08123456789',
+            'jenis_bantuan' => ['barang'],
+            'rincian_barang' => 'Paket perlengkapan belajar',
             'proposal_file' => UploadedFile::fake()->create('proposal.pdf', 10, 'application/pdf'),
+            'survei_file' => UploadedFile::fake()->create('survei.pdf', 10, 'application/pdf'),
         ], $overrides);
     }
 

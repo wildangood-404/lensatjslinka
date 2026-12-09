@@ -47,6 +47,7 @@ class PumkBriSnapshotBulanan extends Model
         'jenis_usaha',
         'accrued_interest',
         'angsuran_bunga_diterima_giro',
+        'jumlah_reschedule',
     ];
 
     protected function casts(): array
@@ -69,6 +70,7 @@ class PumkBriSnapshotBulanan extends Model
             'outstanding' => 'decimal:2',
             'accrued_interest' => 'decimal:2',
             'angsuran_bunga_diterima_giro' => 'decimal:2',
+            'jumlah_reschedule' => 'integer',
         ];
     }
 

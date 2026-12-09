@@ -12,14 +12,11 @@
     <style>
         [x-cloak]{display:none!important}
         *{box-sizing:border-box}
-        body{margin:0;font-family:Poppins,sans-serif}
-        .public-login{position:relative;isolation:isolate;display:grid;min-height:100vh;place-items:center;overflow:hidden;padding:28px}
-        .public-login-video{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
-        .public-login-overlay{position:absolute;inset:0;z-index:-1;background:rgba(0,0,0,.22)}
-        .public-login-card{width:min(100%,495px);border:1px solid rgba(255,255,255,.64);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.64),rgba(241,245,249,.5));padding:28px 34px 26px;box-shadow:0 20px 55px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(9px) saturate(115%);backdrop-filter:blur(9px) saturate(115%)}
-        .public-login-brand{display:block;width:210px;height:auto;margin:0 auto 20px}
+        body{margin:0;background:#fff;font-family:Poppins,sans-serif}
+        .public-login{display:grid;min-height:100vh;place-items:center;padding:28px;background-image:url("{{ asset('images/Backgrpund Login2.jpeg') }}");background-size:cover;background-position:center;background-repeat:no-repeat}
+        .public-login-card{width:min(100%,495px);border:1px solid rgba(226,232,240,.8);border-radius:18px;background:rgba(255,255,255,.95);padding:28px 34px 26px;box-shadow:0 20px 25px -5px rgba(148,163,184,.6),0 8px 10px -6px rgba(148,163,184,.6)}
         .public-login-field{display:block;margin-top:15px;color:#111827;font-size:16px;font-weight:500}
-        .public-login-field input{display:block;width:100%;height:57px;margin-top:8px;border:1px solid #6b7280;border-radius:999px;background:rgba(255,255,255,.77);padding:9px 22px;color:#111827;font:inherit;outline:none}
+        .public-login-field input{display:block;width:100%;height:57px;margin-top:8px;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;padding:9px 22px;color:#111827;font:inherit;outline:none}
         .public-login-password{position:relative;display:block;margin-top:8px}.public-login-password input{margin-top:0;padding-right:60px}.public-login-password button{position:absolute;top:50%;right:9px;display:grid;place-items:center;width:38px;height:38px;transform:translateY(-50%);border:0;border-radius:50%;background:transparent;padding:8px;color:#111827;cursor:pointer}.public-login-password svg{width:20px;height:20px}
         .public-login-field input:focus{border-color:#17233f;box-shadow:0 0 0 3px rgba(23,35,63,.14)}
         .public-login-submit{display:block;min-width:137px;margin:27px auto 0;border:0;border-radius:999px;background:#17233f;padding:12px 28px;color:#fff;font:500 21px Poppins,sans-serif;cursor:pointer}
@@ -29,7 +26,6 @@
         @media(max-width:600px){
             .public-login{padding:18px}
             .public-login-card{padding:25px 22px}
-            .public-login-brand{width:185px}
             .public-login-field{font-size:14px}
             .public-login-field input{height:50px}
             .public-login-submit{font-size:18px}
@@ -38,37 +34,25 @@
 </head>
 <body>
     <main class="public-login">
-        <video class="public-login-video" autoplay muted loop playsinline>
-            <source src="{{ asset('videos/waterfall-bg.mp4') }}" type="video/mp4">
-        </video>
-        <div class="public-login-overlay"></div>
-
         <form method="POST" action="{{ route('login.store') }}" class="public-login-card">
             @csrf
 
-            <svg
-                class="public-login-brand"
-                viewBox="0 0 240 220"
-                role="img"
+            <video
+                src="{{ asset('images/logo/1203.mp4') }}"
+                autoplay
+                loop
+                muted
+                playsinline
+                preload="auto"
                 aria-label="LENSA TJSL INKA"
+                class="mx-auto mb-5 block h-16 w-auto rounded-lg object-contain mix-blend-multiply md:h-20"
             >
-                <g stroke="#ffffff" stroke-width="3">
-                    <rect x="102" y="16" width="40" height="40" rx="7" fill="#f4aa3f" transform="rotate(45 122 36)"/>
-                    <rect x="72" y="47" width="40" height="40" rx="7" fill="#67c69b" transform="rotate(45 92 67)"/>
-                    <rect x="132" y="47" width="40" height="40" rx="7" fill="#6c92e7" transform="rotate(45 152 67)"/>
-                    <rect x="102" y="77" width="40" height="40" rx="7" fill="#e97883" transform="rotate(45 122 97)"/>
-                </g>
-                <g fill="none" stroke="#111111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M113 45V32M121 45V27M129 45V21M108 45h26M108 36l8-5 7-7 8-9"/>
-                    <circle cx="91" cy="67" r="10"/><path d="M82 64l7 2 2-5 4 3 5 1M89 76l2-6 5-2"/>
-                    <path d="M140 64l8-5 4 3 5-1 8 7M143 70l5 5 4-2 4 2 5-5M148 59l5 6"/>
-                    <path d="M106 103h32M116 82l-9 21M128 82l9 21M122 79v28M111 91h10M127 91h10M113 91c0 7-7 7-7 0M138 91c0 7-7 7-7 0"/>
-                    <path d="M71 88l-18 22 5 8 28 15 13-3-17-12M173 88l18 22-5 8-28 15-13-3 17-12M55 110l-9-8M189 110l9-8"/>
-                </g>
-                <text x="122" y="163" text-anchor="middle" fill="#d31f26" font-family="Poppins, sans-serif" font-size="28" font-weight="800" letter-spacing="5">LENSA</text>
-                <text x="103" y="194" text-anchor="middle" fill="#d31f26" font-family="Poppins, sans-serif" font-size="26" font-weight="800" letter-spacing="4">TJSL</text>
-                <text x="178" y="194" text-anchor="middle" fill="#18181b" font-family="Poppins, sans-serif" font-size="20" font-weight="800">INKA</text>
-            </svg>
+                <img
+                    src="{{ asset('images/logo/lensa-tjsl-inka.png') }}"
+                    alt="LENSA TJSL INKA"
+                    class="mx-auto h-16 w-auto object-contain md:h-20"
+                >
+            </video>
 
             <label class="public-login-field" for="username">
                 USERNAME

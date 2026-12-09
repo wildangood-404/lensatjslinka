@@ -190,6 +190,7 @@ class PumkBriSnapshotPeriodWriter
                         'jenis_usaha' => $record['jenis_usaha'] ?? null,
                         'accrued_interest' => $record['accrued_interest'] ?? null,
                         'angsuran_bunga_diterima_giro' => $record['angsuran_bunga_diterima_giro'] ?? null,
+                        'jumlah_reschedule' => $record['jumlah_reschedule'] ?? 0,
                     ],
                 );
             }

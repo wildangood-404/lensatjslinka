@@ -41,6 +41,7 @@ class PumkUmkmBinaanController extends Controller
         abort_unless($mitra->kategori_binaan === $sourceCategory, 404);
         $filters = $request->validate([
             'pinjaman' => ['nullable', 'integer'],
+            'periode' => ['nullable', 'date_format:Y-m'],
         ]);
         $mitra->load([
             'wilayah:id,nama',
@@ -51,6 +52,7 @@ class PumkUmkmBinaanController extends Controller
                     'saldoAwal',
                     'angsuran' => fn ($angsuran) => $angsuran->oldest('periode')->oldest('id'),
                     'dokumenKontrak',
+                    'rescheduleVersions',
                 ])
                 ->latest('tanggal_pencairan')
                 ->latest('id'),
@@ -88,11 +90,25 @@ class PumkUmkmBinaanController extends Controller
             ->latest('periode_tahun')
             ->latest('created_at')
             ->get();
+        $monitoringPeriods = $monitoringRecords
+            ->map(fn (UmkmMonitoring $record) => ($record->tanggal_kunjungan ?? $record->created_at)?->format('Y-m'))
+            ->filter()
+            ->unique()
+            ->sortDesc()
+            ->values();
+        $monitoringPeriod = $filters['periode'] ?? null;
+        if ($monitoringPeriod !== null) {
+            $monitoringRecords = $monitoringRecords
+                ->filter(fn (UmkmMonitoring $record) => ($record->tanggal_kunjungan ?? $record->created_at)?->format('Y-m') === $monitoringPeriod)
+                ->values();
+        }
 
         return view('pumk-admin.umkm-binaan.show', compact(
             'mitra',
             'monitoringHistory',
             'monitoringRecords',
+            'monitoringPeriods',
+            'monitoringPeriod',
             'sourceCategory',
             'selectedLoan',
             'kartu',
@@ -113,7 +129,7 @@ class PumkUmkmBinaanController extends Controller
         abort_unless($mitra->kategori_binaan === 'reguler', 404);
 
         $validated = $request->validate([
-            'periode_tahun' => ['required', 'integer', 'between:1900,2100'],
+            'tanggal_kunjungan' => ['required', 'date'],
             'jenis_kunjungan' => ['required', 'string', 'in:Kunjungan Rutin,Monitoring Perkembangan Usaha,Pembinaan & Pendampingan,Penagihan & Restrukturisasi,Lainnya'],
             'jenis_kunjungan_custom' => ['nullable', 'required_if:jenis_kunjungan,Lainnya', 'string', 'max:120'],
             'tindak_lanjut' => ['required', 'string', 'max:10000'],
@@ -147,7 +163,8 @@ class PumkUmkmBinaanController extends Controller
                     : $validated['jenis_kunjungan'];
 
                 $monitoring = $mitra->monitorings()->create([
-                    'periode_tahun' => $validated['periode_tahun'],
+                    'periode_tahun' => \Illuminate\Support\Carbon::parse($validated['tanggal_kunjungan'])->year,
+                    'tanggal_kunjungan' => $validated['tanggal_kunjungan'],
                     'jenis_kunjungan' => $jenisKunjungan,
                     'tindak_lanjut' => $validated['tindak_lanjut'],
                     'keterangan' => $validated['keterangan'] ?? null,

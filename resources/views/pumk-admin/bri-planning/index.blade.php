@@ -32,7 +32,7 @@
             <h2>RKA Tahunan</h2>
             <form method="POST" action="{{ route('pumk-admin.bri-planning.rka.store') }}" class="bri-rka-form-row">
                 @csrf<input type="hidden" name="tahun" value="{{ $year }}">
-                <div><label for="nominal_rka">Nominal RKA (Rp)</label><input class="money-input" id="nominal_rka" name="nominal_rka" value="{{ $rka?->nominal_rka !== null ? number_format($rka->nominal_rka, 0, ',', '.') : '' }}" placeholder="Contoh: 175.000.000" required></div>
+                <div><label for="nominal_rka">Nominal RKA (Rp)</label><input class="money-input" id="nominal_rka" name="nominal_rka" data-rupiah-input value="{{ $rka?->nominal_rka !== null ? number_format($rka->nominal_rka, 0, ',', '.') : '' }}" placeholder="Contoh: 175.000.000" required></div>
                 <button class="pumk-primary-button" type="submit">Simpan RKA</button>
             </form>
         </section>
@@ -47,7 +47,7 @@
                         <form method="POST" action="{{ route('pumk-admin.bri-planning.monthly.store') }}" class="bri-month-save">
                             @csrf<input type="hidden" name="tahun" value="{{ $year }}"><input type="hidden" name="bulan" value="{{ $month }}">
                             <label>{{ $label }}</label>
-                            <input class="money-input" name="nominal_penyaluran" value="{{ $entry ? number_format($entry->nominal_penyaluran, 0, ',', '.') : '' }}" placeholder="Belum diinput" required>
+                            <input class="money-input" name="nominal_penyaluran" data-rupiah-input value="{{ $entry ? number_format($entry->nominal_penyaluran, 0, ',', '.') : '' }}" placeholder="Belum diinput" required>
                             <button class="pumk-primary-button" type="submit">Simpan</button>
                         </form>
                         @if($entry)<form method="POST" action="{{ route('pumk-admin.bri-planning.monthly.destroy', $entry) }}" class="bri-month-clear" data-confirm-empty="Input realisasi {{ $label }} {{ $year }} akan dikosongkan.&#10;Status bulan kembali menjadi &quot;Belum diinput&quot;.&#10;&#10;Lanjutkan?">@csrf @method('DELETE')<button class="bri-delete" type="submit">Kosongkan</button></form>@endif

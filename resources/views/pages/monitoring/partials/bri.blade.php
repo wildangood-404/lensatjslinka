@@ -11,6 +11,9 @@
                     <span>Periode data: {{ $briHasSnapshot ? ($pumkBriDashboard['latest_month_label'].' '.$briYear) : 'Belum tersedia' }}</span>
                     <span>Pembaruan terakhir: {{ $briUpdatedAt ? $briUpdatedAt->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d F Y H.i').' WIB' : 'Belum tersedia' }}</span>
                 </div>
+                <div class="monitoring-print-actions">
+                    <button type="button" class="monitoring-print-button print:hidden" onclick="window.print()">Cetak</button>
+                </div>
                 <div class="pumk-bri-filter-bar">
                     <form method="GET" action="{{ route('monitoring.bri') }}" class="pumk-year-form">
                         <label for="pumk-dashboard-year">Tahun</label>

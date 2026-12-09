@@ -31,6 +31,30 @@ class TjslStatusFilterTest extends TestCase
         $this->pillar = Pillar::create(['name' => 'Sosial', 'slug' => 'sosial', 'color_hex' => '#2563eb']);
     }
 
+    public function test_collapsed_admin_and_superadmin_sidebars_hide_submenus_and_label_icons_with_tooltips(): void
+    {
+        $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.home'))
+            ->assertOk()
+            ->assertSee('overflow-x-hidden', false)
+            ->assertSee('.sidebar-collapsed .admin-sidebar #program-menu', false)
+            ->assertSee('title="Program TJSL"', false)
+            ->assertSee('title="UMKM Binaan"', false)
+            ->assertSee('title="UMKM Binaan Via BRI"', false)
+            ->assertSee('title="Teras TJSL"', false)
+            ->assertSee("if(adminShell&&adminShell.classList.contains('sidebar-collapsed'))", false);
+
+        $this->actingAs($this->superAdmin, 'superadmin')
+            ->get(route('superadmin.home'))
+            ->assertOk()
+            ->assertSee('title="Program TJSL"', false)
+            ->assertSee('title="User"', false)
+            ->assertSee('title="UMKM Binaan"', false)
+            ->assertSee('title="UMKM Binaan Via BRI"', false)
+            ->assertDontSee('Monitoring PUMK')
+            ->assertSee('.sidebar-collapsed.super-panel .super-submenu', false);
+    }
+
     public function test_admin_program_filter_uses_latest_statuses_and_keeps_legacy_program_states(): void
     {
         $this->program('Program Draft', 'draft');
@@ -100,6 +124,32 @@ class TjslStatusFilterTest extends TestCase
         $this->get(route('admin.programs.index', ['status' => 'selesai']))
             ->assertOk()->assertSee('Program Selesai')->assertSee('Program Selesai Legacy')
             ->assertDontSee('Program Menunggu Tahap 1');
+    }
+
+    public function test_admin_program_list_shows_priority_badges_and_program_navigation_routes(): void
+    {
+        $priorityProgram = $this->program('Program Prioritas', 'pelaksanaan');
+        $priorityProgram->update(['is_program_prioritas' => true]);
+        $this->program('Program Biasa', 'pelaksanaan');
+
+        $response = $this->actingAs($this->admin, 'admin')->get(route('admin.programs.index'));
+        $response->assertOk()
+            ->assertSee('★ Program Prioritas')
+            ->assertDontSee('href="'.route('admin.programs.import').'"', false)
+            ->assertSee('href="'.route('admin.tpb-rka.index').'"', false)
+            ->assertDontSee('Input Program Lampau</a>')
+            ->assertDontSee('Buat Program</a>');
+
+        $this->assertSame(1, substr_count($response->getContent(), '★ Program Prioritas'));
+
+        $rkaRoute = route('admin.tpb-rka.index');
+        $this->get($rkaRoute)
+            ->assertOk()
+            ->assertSee('Atur Pagu RKA TPB')
+            ->assertSee(
+                'href="'.$rkaRoute.'" class="sidebar-submenu-link flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors hover:bg-slate-50 is-active"',
+                false
+            );
     }
 
     public function test_program_cards_use_pillar_colors_partner_names_and_role_specific_detail_links(): void

@@ -87,7 +87,7 @@
                                 @if($isBriResult)
                                     <td>{{ $sheetResult['bulan'] && $sheetResult['tahun'] ? sprintf('%02d/%d', $sheetResult['bulan'], $sheetResult['tahun']) : '—' }}</td>
                                     <td>{{ $sheetResult['status'] === 'imported' ? $sheetResult['baris'] : '—' }}</td>
-                                    <td>{{ $sheetResult['status'] === 'imported' ? 'Rp'.number_format((float) $sheetResult['total_saldo'], 2, ',', '.') : '—' }}</td>
+                                    <td>{{ $sheetResult['status'] === 'imported' ? 'Rp '.number_format((float) $sheetResult['total_saldo'], 0, ',', '.') : '—' }}</td>
                                 @else
                                     <td>{{ $sheetResult['berhasil'] }}</td>
                                     <td>{{ $sheetResult['gagal'] }}</td>

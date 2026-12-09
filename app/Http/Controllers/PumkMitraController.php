@@ -6,6 +6,7 @@ use App\Models\PumkAngsuran;
 use App\Models\PumkMitra;
 use App\Models\PumkPinjaman;
 use App\Models\PumkPinjamanDokumen;
+use App\Models\PumkRescheduleVersion;
 use App\Services\Monitoring\PumkClassificationService;
 use App\Services\Pumk\KartuPiutangService;
 use App\Services\Pumk\PiutangCalculator;
@@ -21,10 +22,13 @@ use App\Services\Pumk\PumkMitraChanges;
 use App\Services\Pumk\PumkMitraOwnership;
 use App\Services\Pumk\PumkMitraPages;
 use App\Services\Pumk\PumkPaymentProofService;
+use App\Services\Pumk\PumkRescheduleChanges;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PumkMitraController extends Controller
@@ -100,6 +104,38 @@ class PumkMitraController extends Controller
         $this->assertMitraCategory($request, $mitra);
 
         return app(PumkInstallmentChanges::class)->storeAngsuran($request, $mitra, $pinjaman, $calculator, $proofs, $sourceCategory);
+    }
+
+    public function storeReschedule(
+        Request $request,
+        PumkMitra $mitra,
+        PumkPinjaman $pinjaman,
+        PumkActivityLogger $activity,
+        PumkRescheduleChanges $changes,
+    ): RedirectResponse {
+        $this->assertMitraCategory($request, $mitra);
+        $changes->store($request, $mitra, $pinjaman, $activity);
+
+        return redirect()->route($this->cardRoute($request), [$mitra, 'pinjaman' => $pinjaman->id])
+            ->with('success', 'Jadwal reschedule tersimpan sebagai versi baru. Riwayat dan jadwal sebelumnya tetap tersedia.');
+    }
+
+    public function downloadRescheduleDocument(
+        Request $request,
+        PumkMitra $mitra,
+        PumkPinjaman $pinjaman,
+        PumkRescheduleVersion $version,
+    ): StreamedResponse {
+        $this->assertMitraCategory($request, $mitra);
+        PumkMitraOwnership::loan($mitra, $pinjaman);
+        abort_unless($version->pinjaman_id === $pinjaman->id, 404);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($version->surat_path), 404);
+
+        return $disk->download($version->surat_path, $version->surat_nama_asli, [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
     }
 
     public function updateAngsuran(

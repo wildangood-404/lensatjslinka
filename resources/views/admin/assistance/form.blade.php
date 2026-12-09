@@ -3,6 +3,7 @@
         $routePrefix = $routePrefix ?? 'admin';
         $isSuperAdmin = $isSuperAdmin ?? false;
         $readonly = ! $editable;
+        $moneyInput = static fn ($value) => $value === null || $value === '' ? '' : number_format((float) $value, 0, ',', '.');
         $docTypes = \App\Models\BantuanCsr::PHASE_ONE_DOCUMENTS;
         $bastDocument = $item->documents?->firstWhere('document_type', 'bast');
         $additionalBastDocuments = ($item->documents ?? collect())
@@ -138,24 +139,26 @@
             ])
 
             <label class="reference-row">
-                <span>Rencana Anggaran</span>
+                <span>Rencana Anggaran (Rp)</span>
                 <input
-                    type="number"
-                    step="0.01"
+                    type="text"
+                    inputmode="numeric"
+                    data-rupiah-input
                     name="rencana_anggaran"
-                    value="{{ old('rencana_anggaran', $item->rencana_anggaran) }}"
+                    value="{{ old('rencana_anggaran', $moneyInput($item->rencana_anggaran)) }}"
                     placeholder="Masukkan rencana anggaran program"
                     @readonly($readonly)
                 >
             </label>
 
             <label class="reference-row">
-                <span>Realisasi Anggaran</span>
+                <span>Realisasi Anggaran (Rp)</span>
                 <input
-                    type="number"
-                    step="0.01"
+                    type="text"
+                    inputmode="numeric"
+                    data-rupiah-input
                     name="realisasi_anggaran"
-                    value="{{ old('realisasi_anggaran', $item->realisasi_anggaran) }}"
+                    value="{{ old('realisasi_anggaran', $moneyInput($item->realisasi_anggaran)) }}"
                     placeholder="Masukkan realisasi anggaran program"
                     @readonly($readonly)
                 >

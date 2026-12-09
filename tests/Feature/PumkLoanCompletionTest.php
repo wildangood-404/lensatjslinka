@@ -9,7 +9,10 @@ use App\Models\PumkPinjaman;
 use App\Models\User;
 use App\Services\Pumk\KartuPiutangService;
 use App\Services\Pumk\PumkLoanSettlementService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PumkLoanCompletionTest extends TestCase
@@ -30,6 +33,52 @@ class PumkLoanCompletionTest extends TestCase
         $after = $settlement->preview($loan);
         $this->assertSame($after, $settlement->preview($loan, card: $updatedCard['calculation']));
         $this->assertNotSame($before['total'], $after['total']);
+    }
+
+    public function test_reschedule_versions_preserve_history_and_apply_by_effective_date(): void
+    {
+        Storage::fake('local');
+        [$admin, $mitra, $loan] = $this->loan(100_000, 10_000);
+        $loan->update([
+            'mulai_angsuran' => '2026-01-01',
+            'selesai_angsuran' => '2030-01-01',
+            'nilai_angsuran_bulanan' => 1000,
+        ]);
+        $this->actingAs($admin, 'admin');
+
+        $this->post(route('pumk-admin.mitra.reschedule.store', [$mitra, $loan]), [
+            'nomor_spg' => 'SPG-RES-001',
+            'tanggal_efektif' => '2026-02-01',
+            'mulai_angsuran' => '2026-02-01',
+            'selesai_angsuran' => '2030-01-01',
+            'nilai_angsuran_bulanan' => 500,
+            'surat_reschedule' => UploadedFile::fake()->create('reschedule-1.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+
+        $first = $loan->rescheduleVersions()->firstOrFail();
+        Storage::disk('local')->assertExists($first->surat_path);
+        $this->get(route('pumk-admin.mitra.reschedule.document', [$mitra, $loan, $first]))
+            ->assertOk()
+            ->assertHeader('Content-Disposition', 'attachment; filename=reschedule-1.pdf');
+
+        $this->post(route('pumk-admin.mitra.reschedule.store', [$mitra, $loan]), [
+            'nomor_spg' => 'SPG-RES-002',
+            'tanggal_efektif' => '2026-04-01',
+            'mulai_angsuran' => '2026-04-01',
+            'selesai_angsuran' => '2030-01-01',
+            'nilai_angsuran_bulanan' => 250,
+            'surat_reschedule' => UploadedFile::fake()->create('reschedule-2.pdf', 10, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+
+        $versions = $loan->rescheduleVersions()->get();
+        $this->assertSame([1, 2], $versions->pluck('version')->all());
+        $this->assertSame('500.00', $versions[0]->nilai_angsuran_bulanan);
+        $this->assertSame('250.00', $versions[1]->nilai_angsuran_bulanan);
+
+        $calculator = app(\App\Services\Pumk\PiutangCalculator::class);
+        $this->assertSame(1, $calculator->hitungUntukPinjaman($loan, CarbonImmutable::parse('2026-01-15'))['jumlah_jatuh_tempo']);
+        $this->assertSame(2, $calculator->hitungUntukPinjaman($loan, CarbonImmutable::parse('2026-03-15'))['jumlah_jatuh_tempo']);
+        $this->assertSame(2, $calculator->hitungUntukPinjaman($loan, CarbonImmutable::parse('2026-05-15'))['jumlah_jatuh_tempo']);
     }
 
     public function test_active_loan_with_remaining_balance_cannot_be_marked_paid(): void

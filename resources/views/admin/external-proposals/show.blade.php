@@ -27,6 +27,25 @@
                     <tr><th class="bg-slate-50 px-4 py-3 text-left font-semibold">Nama PIC</th><td class="px-4 py-3">{{ $proposal->contact_person ?: '—' }}</td></tr>
                     <tr><th class="bg-slate-50 px-4 py-3 text-left font-semibold">No. WA PIC</th><td class="px-4 py-3">{{ $proposal->no_wa_pic ?: '—' }}</td></tr>
                     <tr>
+                        <th class="bg-slate-50 px-4 py-3 text-left font-semibold">Jenis Bantuan</th>
+                        <td class="px-4 py-3">
+                            {{ collect($proposal->jenis_bantuan ?? [])->map(fn ($type) => ['uang_tunai' => 'Bantuan Uang Tunai', 'uang' => 'Bantuan Uang Tunai', 'barang' => 'Barang', 'jasa' => 'Jasa'][$type] ?? $type)->implode(', ') ?: '—' }}
+                            @if(in_array('uang_tunai', $proposal->jenis_bantuan ?? [], true))
+                                <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                                    <div><span class="block text-xs font-semibold text-slate-500">Jumlah Bantuan Uang Tunai</span><strong>Rp {{ number_format((float) $proposal->nominal_uang_tunai, 0, ',', '.') }}</strong></div>
+                                    <div><span class="block text-xs font-semibold text-slate-500">Nama Penerima Bantuan</span><strong>{{ $proposal->nama_penerima }}</strong></div>
+                                    <div><span class="block text-xs font-semibold text-slate-500">Nama Bank</span><strong>{{ $proposal->nama_bank_penerima }}</strong></div>
+                                    <div><span class="block text-xs font-semibold text-slate-500">Nomor Rekening Penerima</span><strong>{{ $proposal->nomor_rekening_penerima }}</strong></div>
+                                </div>
+                            @endif
+                            @foreach(['barang' => 'Barang', 'jasa' => 'Jasa'] as $type => $label)
+                                @if(! empty($proposal->rincian_bantuan[$type] ?? []))
+                                    <div class="mt-1">{{ $label }}: {{ collect($proposal->rincian_bantuan[$type])->pluck('nama_item')->implode(', ') }}</div>
+                                @endif
+                            @endforeach
+                        </td>
+                    </tr>
+                    <tr>
                         <th class="bg-slate-50 px-4 py-3 text-left font-semibold">File Proposal</th>
                         <td class="px-4 py-3">
                             <div class="flex flex-wrap items-center gap-3">
@@ -35,6 +54,16 @@
                                     <a href="{{ route('admin.external-proposals.download', $proposal) }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Unduh File</a>
                                 @endif
                             </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th class="bg-slate-50 px-4 py-3 text-left font-semibold">Dokumen Survei Awal</th>
+                        <td class="px-4 py-3">
+                            @if($proposal->survei_file_path)
+                                <a href="{{ route('admin.external-proposals.survey.download', $proposal) }}" class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Unduh {{ $proposal->survei_file_name }}</a>
+                            @else
+                                <span>Belum tersedia</span>
+                            @endif
                         </td>
                     </tr>
                     @if($proposal->status === 'ditolak')

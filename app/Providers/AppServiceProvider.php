@@ -25,7 +25,35 @@ class AppServiceProvider extends ServiceProvider
     {
         PumkAngsuran::observe(PumkAngsuranObserver::class);
         View::composer('components.home-showcase', function (\Illuminate\View\View $view): void {
-            $view->with('homeShowcase', app(HomeShowcaseData::class)->build());
+            $data = app(HomeShowcaseData::class)->build(
+                (array) ($view->getData()['dashboardFilters'] ?? []),
+            );
+            $data['reportUrl'] = match (true) {
+                request()->routeIs('admin.home') => route('admin.report-program'),
+                request()->routeIs('superadmin.home') => route('superadmin.report-program'),
+                default => null,
+            };
+            $data['regularReportUrl'] = match (true) {
+                request()->routeIs('admin.home') => route('pumk-admin.umkm-binaan.report-outstanding'),
+                request()->routeIs('superadmin.home') => route('superadmin.umkm-binaan.report-outstanding'),
+                default => null,
+            };
+            $data['regularMitraUrl'] = match (true) {
+                request()->routeIs('admin.home') => route('pumk-admin.umkm-binaan.index'),
+                request()->routeIs('superadmin.home') => route('superadmin.umkm-binaan.index'),
+                default => null,
+            };
+            $data['briReportUrl'] = match (true) {
+                request()->routeIs('admin.home') => route('pumk-admin.umkm-binaan-bri.report-outstanding'),
+                request()->routeIs('superadmin.home') => route('superadmin.umkm-binaan-bri.report-outstanding'),
+                default => null,
+            };
+            $data['briMitraUrl'] = match (true) {
+                request()->routeIs('admin.home') => route('pumk-admin.umkm-binaan-bri.index'),
+                request()->routeIs('superadmin.home') => route('superadmin.umkm-binaan-bri.index'),
+                default => null,
+            };
+            $view->with('homeShowcase', $data);
         });
     }
 }

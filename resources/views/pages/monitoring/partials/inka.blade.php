@@ -10,6 +10,9 @@
                     <img src="{{ asset('images/logo/inka.png') }}" alt="PT INKA" class="report-logo inka">
                 </header>
 
+                <div class="monitoring-print-actions">
+                    <button type="button" class="monitoring-print-button print:hidden" onclick="window.print()">Cetak</button>
+                </div>
                 <form method="GET" action="{{ route('monitoring.inka') }}" class="monitoring-year-bar">
                     <label for="pumk-inka-year">Tahun laporan</label>
                     <select id="pumk-inka-year" name="year">

@@ -58,22 +58,24 @@
                     <span><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M4.5 5.25h4.75A2.75 2.75 0 0 1 12 8v11a2.75 2.75 0 0 0-2.75-2.75H4.5v-11Zm15 0h-4.75A2.75 2.75 0 0 0 12 8v11a2.75 2.75 0 0 1 2.75-2.75h4.75v-11Z"/></svg><span class="pumk-nav-label">Program TJSL</span></span>
                     <svg class="pumk-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
                 </button>
-                <div class="pumk-submenu" data-pumk-submenu @if(! request()->routeIs('admin.programs.*')) hidden @endif>
+                <div class="pumk-submenu" data-pumk-submenu @if(! request()->routeIs('admin.programs.*', 'admin.report-program')) hidden @endif>
                     <a href="{{ route('admin.programs.index') }}">Status Program</a>
                     <a href="{{ route('admin.programs.create') }}">Buat Program Baru</a>
+                    <a href="{{ route('admin.report-program') }}" class="{{ request()->routeIs('admin.report-program') ? 'is-active' : '' }}">Report Program</a>
                 </div>
             </div>
 
             <div>
-                <button type="button" class="pumk-menu-button" data-pumk-menu aria-expanded="{{ request()->routeIs('pumk-admin.umkm-binaan.*', 'pumk-admin.mitra.*') ? 'true' : 'false' }}">
+                <button type="button" class="pumk-menu-button" data-pumk-menu aria-expanded="{{ request()->routeIs('pumk-admin.umkm-binaan.*', 'pumk-admin.mitra.*', 'pumk-admin.monitoring.annual') ? 'true' : 'false' }}">
                     <span>
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path d="M5 3.5h14v17H5zM8 7h8M8 11h8M8 15h5"/><path d="M16.5 14v4m-2-2h4"/></svg>
                         <span class="pumk-nav-label">UMKM Binaan</span>
                     </span>
                     <svg class="pumk-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
                 </button>
-                <div class="pumk-submenu" data-pumk-submenu @if(! request()->routeIs('pumk-admin.umkm-binaan.*', 'pumk-admin.mitra.*')) hidden @endif>
+                <div class="pumk-submenu" data-pumk-submenu @if(! request()->routeIs('pumk-admin.umkm-binaan.*', 'pumk-admin.mitra.*', 'pumk-admin.monitoring.annual')) hidden @endif>
                     <a href="{{ route('pumk-admin.umkm-binaan.report-outstanding') }}" class="{{ request()->routeIs('pumk-admin.umkm-binaan.report-outstanding') ? 'is-active' : '' }}">Report Outstanding</a>
+                    <a href="{{ route('pumk-admin.monitoring.annual') }}" class="{{ request()->routeIs('pumk-admin.monitoring.annual') ? 'is-active' : '' }}">Monitoring Tahunan</a>
                     <a href="{{ route('pumk-admin.umkm-binaan.index') }}" class="{{ request()->routeIs('pumk-admin.umkm-binaan.index', 'pumk-admin.umkm-binaan.show', 'pumk-admin.mitra.index', 'pumk-admin.mitra.show', 'pumk-admin.mitra.edit') ? 'is-active' : '' }}">Daftar Mitra Binaan</a>
                 </div>
             </div>

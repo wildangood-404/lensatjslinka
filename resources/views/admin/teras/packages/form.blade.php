@@ -28,8 +28,8 @@
             </div>
 
             <label class="block">
-                <span class="mb-2 block font-semibold">Harga</span>
-                <input type="number" min="0" step="0.01" name="harga" value="{{ old('harga', $package->harga) }}" required class="w-full rounded-lg border px-3 py-2.5" placeholder="Contoh: 800000">
+                <span class="mb-2 block font-semibold">Harga (Rp)</span>
+                <input type="text" inputmode="numeric" data-rupiah-input name="harga" value="{{ old('harga', $package->harga !== null ? number_format((float) $package->harga, 0, ',', '.') : '') }}" required class="w-full rounded-lg border px-3 py-2.5" placeholder="Contoh: 800.000">
                 @error('harga') <small class="text-red-600">{{ $message }}</small> @enderror
             </label>
 

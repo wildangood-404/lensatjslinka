@@ -34,9 +34,9 @@ class SuperAdminPumkMonitoringTest extends TestCase
 
         $this->actingAs($super, 'superadmin')
             ->get(route('superadmin.pumk.index'))
-            ->assertOk()->assertSee('Monitoring PUMK')->assertSee('Mitra Pantau');
+            ->assertRedirect(route('superadmin.umkm-binaan.report-outstanding'));
 
-        $this->get(route('superadmin.pumk.mitra'))
+        $this->get(route('superadmin.umkm-binaan.index'))
             ->assertOk()->assertSee('Mitra Pantau')->assertDontSee('1234567890123456');
 
         $this->get(route('superadmin.pumk.kartu', $mitra))
@@ -54,20 +54,17 @@ class SuperAdminPumkMonitoringTest extends TestCase
         $this->actingAs($pumk, 'web')->get(route('superadmin.pumk.index'))->assertForbidden();
     }
 
-    public function test_bri_tab_opens_when_no_bri_years_are_available(): void
+    public function test_legacy_bri_monitoring_url_redirects_to_the_bri_outstanding_report(): void
     {
         $super = User::factory()->create(['role' => 'super_admin', 'is_admin' => true, 'is_active' => true, 'must_change_password' => false]);
         $briUrl = route('superadmin.pumk.index', ['tab' => 'bri']);
 
         $this->actingAs($super, 'superadmin')
-            ->get(route('superadmin.pumk.index'))
-            ->assertOk()
-            ->assertSee('href="'.$briUrl.'"', false)
-            ->assertDontSee('tab=bri&amp;tahun=', false);
+            ->get($briUrl)
+            ->assertRedirect(route('superadmin.umkm-binaan-bri.report-outstanding'));
 
-        $this->get($briUrl)
+        $this->get(route('superadmin.umkm-binaan-bri.report-outstanding'))
             ->assertOk()
-            ->assertSee('PUMK BRI')
-            ->assertSee('Belum tersedia');
+            ->assertSee('Report Outstanding UMKM Binaan Via BRI');
     }
 }

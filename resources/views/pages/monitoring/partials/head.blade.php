@@ -15,5 +15,6 @@
         @include('pages.monitoring.styles.adjustments')
         @include('pages.monitoring.styles.faq')
         @include('pages.monitoring.styles.responsive')
+        @include('pages.monitoring.styles.print')
     </style>
 @endpush

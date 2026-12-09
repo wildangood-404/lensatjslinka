@@ -106,6 +106,7 @@ class PumkMitraPages
                     'saldoAwal',
                     'angsuran' => fn ($angsuran) => $angsuran->oldest('periode'),
                     'dokumenKontrak',
+                    'rescheduleVersions',
                 ])
                 ->latest('tanggal_pencairan')
                 ->latest('id'),

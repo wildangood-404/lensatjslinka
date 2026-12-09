@@ -40,7 +40,7 @@
                             <td class="p-3">{{ $row['nama_mitra'] ?: 'Belum ada nama' }}</td>
                             <td class="p-3"><code>{{ $row['reason_code'] }}</code>@if($row['attribute'])<br><span class="text-slate-600">{{ $row['attribute'] }}</span>@endif<br><span class="text-slate-600">{{ $reasonLabels[$row['reason_code']] ?? 'Periksa sumber terkait.' }}</span></td>
                             <td class="p-3">{{ $row['source_kind'] }}<br>{{ $row['source_date'] ?? 'Tanggal sumber tidak ada' }}</td>
-                            <td class="p-3">{{ $row['total'] === null ? 'Belum diketahui' : 'Rp '.number_format((float) $row['total'], 2, ',', '.') }}</td>
+                            <td class="p-3">{{ $row['total'] === null ? 'Belum diketahui' : 'Rp '.number_format((float) $row['total'], 0, ',', '.') }}</td>
                             <td class="p-3"><a class="font-semibold text-blue-700 underline" href="{{ $isSuperadmin ? route('superadmin.pumk.kartu', $row['mitra_id']) : route('pumk-admin.mitra.show', $row['mitra_id']) }}">Buka kartu</a></td>
                         </tr>
                     @empty

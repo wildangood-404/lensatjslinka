@@ -9,6 +9,8 @@ use App\Models\PumkBriPeriod;
 use App\Models\PumkBriRealization;
 use App\Models\PumkMitra;
 use App\Models\PumkPinjaman;
+use App\Models\TpbDashboard;
+use App\Models\TpbRkaBudget;
 use App\Models\User;
 use App\Services\PublicPages\HomeShowcaseData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,7 +21,7 @@ class HomeShowcaseTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_home_is_news_only_and_role_homes_keep_showcase_charts(): void
+    public function test_guest_home_displays_login_and_role_homes_keep_showcase_charts(): void
     {
         NewsItem::query()->create([
             'title' => 'Berita Publik Home',
@@ -40,26 +42,10 @@ class HomeShowcaseTest extends TestCase
 
         $this->get(route('entry'))
             ->assertOk()
-            ->assertSee('Portal Informasi TJSL &amp; PUMK', false)
-            ->assertSee('Login')
-            ->assertSee('images/LOGO TJSL.png')
-            ->assertSee('images/logo/inka-footer-white.png')
-            ->assertSee('RESOURCES')
-            ->assertSee('CONTACT')
-            ->assertSee('(+62) 811-310-8585')
-            ->assertSee('tjsl@inka.co.id')
-            ->assertSee('@tjsl.inka')
-            ->assertSee('href="'.route('entry').'"', false)
-            ->assertSee('href="'.route('teras').'"', false)
-            ->assertSee('href="'.route('program.overview').'"', false)
-            ->assertSee('id="home-showcase"', false)
-            ->assertSee('Berita Publik Home')
-            ->assertDontSee('Draft Rahasia')
-            ->assertSee('News &amp; Kegiatan TJSL', false)
-            ->assertSee('Kabar terbaru')
-            ->assertDontSee('Grafik &amp; Capaian', false)
-            ->assertDontSee('role="tablist"', false)
-            ->assertDontSee('data-home-chart=', false);
+            ->assertSee('action="'.route('login.store').'"', false)
+            ->assertDontSee('Portal Informasi TJSL &amp; PUMK', false)
+            ->assertDontSee('Berita Publik Home')
+            ->assertDontSee('id="home-showcase"', false);
 
         $roleHomes = [
             ['admin.home', 'admin'],
@@ -80,16 +66,28 @@ class HomeShowcaseTest extends TestCase
                 default => 'web',
             };
 
-            $this->actingAs($user, $guard)
+            $response = $this->actingAs($user, $guard)
                 ->get(route($route))
-                ->assertOk()
+                ->assertOk();
+            $response
                 ->assertSee('images/LOGO TJSL.png')
                 ->assertSee('id="home-showcase"', false)
+                ->assertDontSee('Portal Informasi TJSL &amp; PUMK', false)
                 ->assertSee('Berita Publik Home')
                 ->assertDontSee('Draft Rahasia')
                 ->assertSee('Grafik &amp; Capaian', false)
                 ->assertSee('data-home-chart="program-pillars"', false)
-                ->assertSee('rounded-2xl border border-l-4 p-5 text-slate-800 shadow-sm', false)
+                ->assertSee('data-home-chart="program-pillar-budget"', false)
+                ->assertSee('data-home-chart="program-monthly-realization"', false)
+                ->assertSee('data-home-chart="program-tpb-budget"', false)
+                ->assertSee('Rincian Realisasi Anggaran Program TJSL')
+                ->assertSee('Nama Program &amp; Tanggal', false)
+                ->assertSee('Rincian Bantuan')
+                ->assertSee('Total Keseluruhan')
+                ->assertSee('@page{size:A4;margin:12mm}', false)
+                ->assertSee('home-print-title hidden print:block', false)
+                ->assertSee('printFilterSummary', false)
+                ->assertSee('rounded-2xl border border-l-4 p-5 text-left text-slate-800 shadow-sm', false)
                 ->assertSee("'bg-rose-50 border-rose-200 border-l-rose-500': pillar.label === 'Hukum & Tata Kelola'", false)
                 ->assertSee("'bg-amber-50 border-amber-200 border-l-amber-500': pillar.label === 'Ekonomi'", false)
                 ->assertSee("'bg-emerald-50 border-emerald-200 border-l-emerald-500': pillar.label === 'Lingkungan'", false)
@@ -98,6 +96,13 @@ class HomeShowcaseTest extends TestCase
                 ->assertSee("'bg-amber-100 text-amber-800': pillar.label === 'Ekonomi'", false)
                 ->assertSee("'bg-emerald-100 text-emerald-700': pillar.label === 'Lingkungan'", false)
                 ->assertSee("'bg-sky-100 text-sky-700': pillar.label === 'Sosial'", false);
+            if ($route === 'admin.home') {
+                $response->assertSee('Non-Prioritas');
+            }
+            preg_match('#<script[^>]*data-home-showcase-data[^>]*>(.*?)</script>#s', $response->getContent(), $matches);
+            $showcaseData = json_decode($matches[1] ?? '', true);
+            $expectedReportUrl = $route === 'admin.home' ? route('admin.report-program') : null;
+            $this->assertSame($expectedReportUrl, $showcaseData['reportUrl'] ?? null);
         }
     }
 
@@ -121,10 +126,20 @@ class HomeShowcaseTest extends TestCase
             'lokasi_program' => 'Madiun',
             'mitra_program' => 'Mitra',
             'rencana_anggaran' => 100000,
+            'realisasi_bantuan_uang_tunai' => 1000,
+            'nilai_uang_barang_bekas' => 200,
+            'is_program_prioritas' => true,
             'tujuan_program' => 'Tujuan',
             'status' => 'pelaksanaan',
             'created_by' => $admin->id,
         ]);
+        Program::query()->where('slug', 'program-publik-home')->firstOrFail()
+            ->actualAssistanceItems()->create([
+                'tipe' => 'barang',
+                'nama_item' => 'Peralatan belajar',
+                'jumlah' => '2',
+                'nominal' => 500,
+            ]);
 
         $regular = $this->mitra('Mitra Reguler Grafik', 'reguler');
         $this->loan($regular, 'bermasalah', 120000);
@@ -147,7 +162,21 @@ class HomeShowcaseTest extends TestCase
 
         $this->assertSame(1, $data['programs']['total']);
         $this->assertSame(1, $data['programs']['pillars']->firstWhere('label', 'Sosial')['total']);
-        $this->assertSame(1, $data['programs']['statuses']->firstWhere('label', 'Pelaksanaan')['total']);
+        $this->assertSame(1000.0, $data['programs']['summary']['cash_real']);
+        $this->assertSame(200.0, $data['programs']['summary']['used_goods_value']);
+        $this->assertSame(500.0, $data['programs']['summary']['goods_services_valuation']);
+        $this->assertSame(700.0, $data['programs']['summary']['valuation_total']);
+        $this->assertSame(1700.0, $data['programs']['summary']['total_realization']);
+        $this->assertSame(1, $data['programs']['summary']['priority_total']);
+        $this->assertSame(0.0, $data['programs']['summary']['priority_percent']);
+        $this->assertSame(1000.0, $data['programs']['pillars']->firstWhere('label', 'Sosial')['cash_real']);
+        $this->assertSame(200.0, $data['programs']['pillars']->firstWhere('label', 'Sosial')['used_goods_value']);
+        $this->assertSame('Sosial', $data['programs']['details']->first()['pillar']);
+        $this->assertSame(1000.0, $data['programs']['details']->first()['cash_real']);
+        $this->assertSame(500.0, $data['programs']['details']->first()['valuation']);
+        $this->assertSame(200.0, $data['programs']['details']->first()['used_goods_value']);
+        $this->assertSame(1, $data['programs']['statuses']->firstWhere('label', 'Dilaksanakan')['total']);
+        $this->assertSame(0, app(HomeShowcaseData::class)->build(['is_program_prioritas' => '0'])['programs']['total']);
         $this->assertSame(1, $data['regular']['total_mitra']);
         $this->assertSame(120000.0, $data['regular']['total_penyaluran']);
         $this->assertSame('Kota Madiun', $data['regular']['regions'][0]['label']);
@@ -158,6 +187,74 @@ class HomeShowcaseTest extends TestCase
         $this->assertSame(75000.0, $data['bri']['total_realization']);
         $this->assertSame('2026', $data['bri']['periods'][0]['year']);
         $this->assertSame(1, collect($data['bri']['quality'])->firstWhere('key', 'macet')['total']);
+    }
+
+    public function test_home_showcase_uses_monthly_tpb_budgets_and_yearly_totals(): void
+    {
+        $pillar = Pillar::query()->create([
+            'name' => 'Sosial',
+            'slug' => 'sosial',
+            'color_hex' => '#2563eb',
+        ]);
+        $admin = User::factory()->create(['role' => 'admin', 'must_change_password' => false]);
+        $tpb = TpbDashboard::query()->create(['nomor_tpb' => 'TPB 1', 'nama_tpb' => null]);
+
+        foreach ([['Maret', '2026-03-10', 400], ['April', '2026-04-10', 600]] as [$label, $date, $realized]) {
+            $program = Program::query()->create([
+                'slug' => Str::slug('rka-home-'.$label),
+                'pillar_id' => $pillar->id,
+                'nama_program' => 'RKA Home '.$label,
+                'deskripsi_program' => 'Deskripsi',
+                'sasaran_program' => 'Sasaran',
+                'lokasi_program' => 'Madiun',
+                'mitra_program' => 'Mitra',
+                'tanggal_program' => $date,
+                'rencana_anggaran' => 1000,
+                'tujuan_program' => 'Tujuan',
+                'status' => 'pelaksanaan',
+                'created_by' => $admin->id,
+            ]);
+            $program->tpbAllocations()->create([
+                'tpb_dashboard_id' => $tpb->id,
+                'tahun' => 2026,
+                'rencana_anggaran' => 1000,
+                'realisasi_anggaran' => $realized,
+            ]);
+        }
+
+        TpbRkaBudget::query()->create([
+            'tpb_dashboard_id' => $tpb->id,
+            'tahun' => 2026,
+            'bulan' => 3,
+            'pagu_anggaran' => 3000,
+        ]);
+        TpbRkaBudget::query()->create([
+            'tpb_dashboard_id' => $tpb->id,
+            'tahun' => 2026,
+            'bulan' => 4,
+            'pagu_anggaran' => 5000,
+        ]);
+
+        $march = app(HomeShowcaseData::class)->build(['tahun' => 2026, 'bulan' => 3])['programs']['summary'];
+        $marchProgramData = app(HomeShowcaseData::class)->build(['tahun' => 2026, 'bulan' => 3])['programs'];
+        $annual = app(HomeShowcaseData::class)->build(['tahun' => 2026])['programs']['summary'];
+
+        $this->assertSame(3000.0, $march['rka_budget']);
+        $this->assertSame(400.0, $march['rka_realized']);
+        $this->assertSame(2600.0, $march['remaining_budget']);
+        $this->assertSame(8000.0, $annual['rka_budget']);
+        $this->assertSame(1000.0, $annual['rka_realized']);
+        $this->assertSame(7000.0, $annual['remaining_budget']);
+        $this->assertSame(400.0, $marchProgramData['monthly_realization'][2]['other_realization']);
+        $this->assertSame(400.0, $marchProgramData['details'][0]['total_realization']);
+        $this->assertSame('TPB 1', $marchProgramData['tpb_realization'][0]['label']);
+        $this->assertSame('', $marchProgramData['tpb_realization'][0]['name']);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.home', ['tahun' => 2026]))
+            ->assertOk()
+            ->assertSee('>TPB 1</option>', false)
+            ->assertDontSee('TPB 1 — null');
     }
 
     private function mitra(string $name, string $category): PumkMitra

@@ -7,23 +7,26 @@ use App\Services\Auth\LoginDestination;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class PublicAuthController extends Controller
 {
-    public function entry(LoginDestination $destination): RedirectResponse
-    {
-        $user = Auth::guard('web')->user();
-
-        return redirect()->route($user ? $destination->routeFor($user) ?? 'login' : 'login');
-    }
-
-    public function showLogin(LoginDestination $destination): RedirectResponse
+    public function entry(LoginDestination $destination): View|RedirectResponse
     {
         $user = Auth::guard('web')->user();
 
         return $user !== null
             ? redirect()->route($destination->routeFor($user) ?? 'login')
-            : redirect()->route('entry', ['login' => 1]);
+            : view('pages.login');
+    }
+
+    public function showLogin(LoginDestination $destination): View|RedirectResponse
+    {
+        $user = Auth::guard('web')->user();
+
+        return $user !== null
+            ? redirect()->route($destination->routeFor($user) ?? 'login')
+            : view('pages.login');
     }
 
     public function login(Request $request, LoginAttemptLimiter $limiter, LoginDestination $destination): RedirectResponse

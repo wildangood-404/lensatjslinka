@@ -1,5 +1,13 @@
-<x-layouts.pumk-admin title="Daftar UMKM Binaan Via BRI">
+@php
+    $isSuperAdminView = request()->routeIs('superadmin.*');
+    $indexRouteName = $isSuperAdminView ? 'superadmin.umkm-binaan-bri.index' : 'pumk-admin.umkm-binaan-bri.index';
+    $profileRouteName = $isSuperAdminView ? 'superadmin.umkm-binaan-bri.snapshot.show' : 'pumk-admin.umkm-binaan-bri.snapshot.show';
+@endphp
+<x-dynamic-component :component="$isSuperAdminView ? 'layouts.admin' : 'layouts.pumk-admin'" title="Daftar UMKM Binaan Via BRI">
     @include('pumk-admin.partials.module-styles')
+    @if($isSuperAdminView)
+        @include('pumk-admin.partials.superadmin-readonly-styles')
+    @endif
 
     <div class="pumk-page">
         <div class="pumk-page-header">
@@ -8,7 +16,10 @@
                 <p class="pumk-page-subtitle">Data ditampilkan berdasarkan snapshot laporan bulanan yang dipilih.</p>
             </div>
             <div class="pumk-page-header-actions">
-                <a href="{{ route('pumk-admin.umkm-binaan-bri.create') }}" class="pumk-primary-button">+ Tambah UMKM Binaan Via BRI</a>
+                @unless($isSuperAdminView)
+                    <a href="{{ route('pumk-admin.umkm-binaan-bri.create') }}" class="pumk-primary-button">+ Tambah UMKM Binaan Via BRI</a>
+                @endunless
+                <button type="button" class="pumk-secondary-button print:hidden" onclick="window.print()">Cetak</button>
                 @include('pumk-admin.partials.partner-logos', ['showBri' => true])
             </div>
         </div>
@@ -16,7 +27,7 @@
         @if(session('success'))<div class="pumk-alert success" role="status">{{ session('success') }}</div>@endif
         @if(session('warning'))<div class="pumk-alert warning" role="status">{{ session('warning') }}</div>@endif
 
-        <form method="GET" action="{{ route('pumk-admin.umkm-binaan-bri.index') }}" class="pumk-card pumk-filter" style="display:block;margin-bottom:20px;padding:16px">
+        <form method="GET" action="{{ route($indexRouteName) }}" class="pumk-card pumk-filter" style="display:block;margin-bottom:20px;padding:16px">
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 <div class="pumk-field">
                     <label for="q">Cari nama mitra atau BRI Unit</label>
@@ -63,7 +74,7 @@
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
                 <button type="submit" class="pumk-primary-button">Cari</button>
-                <a href="{{ route('pumk-admin.umkm-binaan-bri.index', ['bulan' => $selectedMonth, 'tahun' => $selectedYear]) }}" class="pumk-secondary-button">Reset</a>
+                <a href="{{ route($indexRouteName, ['bulan' => $selectedMonth, 'tahun' => $selectedYear]) }}" class="pumk-secondary-button">Reset</a>
             </div>
         </form>
 
@@ -92,9 +103,9 @@
                             <td>{{ $mitra->report_region }}</td>
                             <td>{{ $mitra->report_sector }}</td>
                             <td>{{ $mitra->report_collectibility }}</td>
-                            <td style="text-align:right;font-weight:600">Rp{{ number_format((float) $mitra->report_outstanding, 0, ',', '.') }}</td>
+                            <td style="text-align:right;font-weight:600">Rp {{ number_format((float) $mitra->report_outstanding, 0, ',', '.') }}</td>
                             <td class="actions">
-                                <a href="{{ route('pumk-admin.umkm-binaan-bri.snapshot.show', ['mitra' => $mitra->id, 'bulan' => $selectedMonth, 'tahun' => $selectedYear]) }}" class="pumk-table-action is-primary">Profil</a>
+                                <a href="{{ route($profileRouteName, ['mitra' => $mitra->id, 'bulan' => $selectedMonth, 'tahun' => $selectedYear]) }}" class="pumk-table-action is-primary">Profil</a>
                             </td>
                         </tr>
                     @empty
@@ -109,4 +120,4 @@
             @endif
         </section>
     </div>
-</x-layouts.pumk-admin>
+</x-dynamic-component>

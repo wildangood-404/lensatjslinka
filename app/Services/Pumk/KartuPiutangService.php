@@ -23,10 +23,17 @@ class KartuPiutangService
         ?CarbonInterface $today = null,
         int|string|null $tahun = null,
     ): array {
-        $pinjaman->loadMissing(['saldoAwal', 'angsuran']);
+        $pinjaman->loadMissing(['saldoAwal', 'angsuran', 'rescheduleVersions']);
         $calculation = $this->calculator->hitungUntukPinjaman($pinjaman, $today);
-        $start = $pinjaman->mulai_angsuran ? CarbonImmutable::instance($pinjaman->mulai_angsuran)->startOfDay() : null;
-        $end = $pinjaman->selesai_angsuran ? CarbonImmutable::instance($pinjaman->selesai_angsuran)->startOfDay() : null;
+        $referenceDate = $today ? CarbonImmutable::instance($today) : CarbonImmutable::today();
+        $activeReschedule = $pinjaman->rescheduleVersions
+            ->filter(fn ($version): bool => $version->tanggal_efektif !== null
+                && $version->tanggal_efektif->toDateString() <= $referenceDate->toDateString())
+            ->last();
+        $startDate = $activeReschedule?->mulai_angsuran ?? $pinjaman->mulai_angsuran;
+        $endDate = $activeReschedule?->selesai_angsuran ?? $pinjaman->selesai_angsuran;
+        $start = $startDate ? CarbonImmutable::instance($startDate)->startOfDay() : null;
+        $end = $endDate ? CarbonImmutable::instance($endDate)->startOfDay() : null;
         $validDates = $start && $end && $end->greaterThanOrEqualTo($start);
         $tenor = $validDates
             ? (int) $start->startOfMonth()->diffInMonths($end->startOfMonth()) + 1

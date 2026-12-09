@@ -42,7 +42,7 @@
     @if($pinjaman->status === 'lunas')
         <div class="warning">Pinjaman ditutup secara operasional pada {{ $pinjaman->lunas_at?->timezone('Asia/Jakarta')->format('d/m/Y H:i') ?? '-' }}.
             @if($pinjaman->lunas_reason)
-                Jenis: {{ str_replace('_', ' ', $pinjaman->lunas_reason) }}; saldo asli saat ditutup Rp {{ number_format((float) $pinjaman->lunas_total_saldo, 2, ',', '.') }}. Saldo pada kartu tidak dihapus.
+                Jenis: {{ str_replace('_', ' ', $pinjaman->lunas_reason) }}; saldo asli saat ditutup Rp {{ number_format((float) $pinjaman->lunas_total_saldo, 0, ',', '.') }}. Saldo pada kartu tidak dihapus.
             @else
                 Pelunasan lama; rincian selisih saat penutupan belum tercatat.
             @endif

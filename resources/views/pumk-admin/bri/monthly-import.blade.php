@@ -52,7 +52,7 @@
                 <h2 style="margin:0 0 10px;font-size:16px;font-weight:700">Hasil Upload</h2>
                 <p style="margin:0">
                     {{ $months[$result['bulan']] ?? '—' }} {{ $result['tahun'] }} ·
-                    {{ $result['baris'] }} baris · Total outstanding Rp{{ number_format((float) $result['total_saldo'], 0, ',', '.') }}.
+                    {{ $result['baris'] }} baris · Total outstanding Rp {{ number_format((float) $result['total_saldo'], 0, ',', '.') }}.
                     {{ $result['pesan'] }}
                 </p>
             </section>

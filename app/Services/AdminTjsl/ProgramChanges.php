@@ -48,8 +48,11 @@ final class ProgramChanges
             $legacyErrors = $legacySubmission && $submit ? $this->documents->phaseOneDocumentErrors($program) : [];
             if ($submit && $legacySubmission && $legacyErrors === []) {
                 $program->update(['status' => 'pending_fase1', 'submitted_at' => now()]);
-            } elseif ($submit && ! $legacySubmission && $program->documents()->where('kategori_tahap', 'proposal')
-                ->where('document_type', 'proposal_pengajuan_program')->exists()) {
+            } elseif ($submit && ! $legacySubmission
+                && $program->documents()->where('kategori_tahap', 'proposal')
+                    ->where('document_type', 'proposal_pengajuan_program')->exists()
+                && ($data['jenis_kerjasama'] !== 'pks'
+                    || $program->documents()->where('document_type', 'kelengkapan_survei')->exists())) {
                 $program->update([
                     'status' => 'menunggu_review_proposal',
                     'submitted_at' => now(),
@@ -63,9 +66,17 @@ final class ProgramChanges
 
         $documentErrors = $legacySubmission && $submit
             ? $this->documents->phaseOneDocumentErrors($program)
-            : ($submit && $program->status === 'draft'
-                ? ['documents.proposal_pengajuan_program.file' => 'Proposal Program wajib diunggah sebelum mengajukan.']
-                : []);
+            : [];
+        if ($submit && $program->status === 'draft') {
+            if (! $program->documents()->where('kategori_tahap', 'proposal')
+                ->where('document_type', 'proposal_pengajuan_program')->exists()) {
+                $documentErrors['documents.proposal_pengajuan_program.file'] = 'Proposal Program wajib diunggah sebelum mengajukan.';
+            }
+            if ($program->jenis_kerjasama === 'pks'
+                && ! $program->documents()->where('document_type', 'kelengkapan_survei')->exists()) {
+                $documentErrors['documents.survei_awal.file'] = 'Dokumen survei awal wajib diunggah untuk pengajuan PKS.';
+            }
+        }
 
         if ($documentErrors !== []) {
             return redirect()
@@ -107,6 +118,17 @@ final class ProgramChanges
         if ($submit && ! $hasProposal && ! $hasNewProposal) {
             return back()->withErrors([
                 'documents.proposal_pengajuan_program.file' => 'Proposal Program wajib tersedia untuk mengajukan.',
+            ])->withInput();
+        }
+        $hasSurvey = $program->documents()->where('document_type', 'kelengkapan_survei')->exists();
+        if (
+            $submit
+            && $program->jenis_kerjasama === 'pks'
+            && ! $hasSurvey
+            && ! $request->hasFile('documents.survei_awal.file')
+        ) {
+            return back()->withErrors([
+                'documents.survei_awal.file' => 'Dokumen survei awal wajib diunggah untuk pengajuan PKS.',
             ])->withInput();
         }
 
@@ -198,11 +220,30 @@ final class ProgramChanges
             'mitra_program' => ['nullable', 'string'],
             'jenis_bantuan' => [Rule::requiredIf($strictProposal), 'nullable', 'array', 'min:1'],
             'jenis_bantuan.*' => ['required', Rule::in(['uang_tunai', 'barang', 'jasa'])],
+            'is_program_prioritas' => ['nullable', 'boolean'],
             'nominal_uang_tunai' => [
                 Rule::requiredIf($strictProposal && is_array($selectedAssistance) && in_array('uang_tunai', $selectedAssistance, true)),
                 'nullable',
                 'numeric',
                 'min:0',
+            ],
+            'nama_pemilik_rekening' => [
+                Rule::requiredIf($strictProposal && is_array($selectedAssistance) && in_array('uang_tunai', $selectedAssistance, true)),
+                'nullable',
+                'string',
+                'max:255',
+            ],
+            'nomor_rekening' => [
+                Rule::requiredIf($strictProposal && is_array($selectedAssistance) && in_array('uang_tunai', $selectedAssistance, true)),
+                'nullable',
+                'string',
+                'max:100',
+            ],
+            'nama_bank' => [
+                Rule::requiredIf($strictProposal && is_array($selectedAssistance) && in_array('uang_tunai', $selectedAssistance, true)),
+                'nullable',
+                'string',
+                'max:255',
             ],
             'assistance_items.barang' => [
                 Rule::requiredIf($strictProposal && $requiresBarang),
@@ -222,6 +263,7 @@ final class ProgramChanges
             'assistance_items.jasa.*.nama_item' => [Rule::requiredIf($strictProposal && $requiresJasa), 'nullable', 'string', 'max:255'],
             'assistance_items.jasa.*.jumlah' => ['nullable', 'string', 'max:100'],
             'assistance_items.jasa.*.keterangan' => ['nullable', 'string', 'max:255'],
+            'assistance_items.jasa.*.nomor_kontrak' => ['nullable', 'string', 'max:255'],
             'pic_nama' => ['nullable', 'string', 'max:255'],
             'pic_telepon' => ['nullable', 'string', 'max:50'],
             'realisasi_anggaran' => ['nullable', 'numeric', 'min:0'],
@@ -238,6 +280,9 @@ final class ProgramChanges
                 $rules['jenis_bantuan'],
                 $rules['jenis_bantuan.*'],
                 $rules['nominal_uang_tunai'],
+                $rules['nama_pemilik_rekening'],
+                $rules['nomor_rekening'],
+                $rules['nama_bank'],
                 $rules['assistance_items.barang'],
                 $rules['assistance_items.barang.*.nama_item'],
                 $rules['assistance_items.barang.*.jumlah'],
@@ -258,6 +303,7 @@ final class ProgramChanges
         $selectedPillar = Pillar::find($data['pillar_id']);
         $data['jenis_kerjasama'] = $data['tipe_kerjasama'] === 'NON PKS' ? 'non_pks' : 'pks';
         $data['kategori_program'] = $selectedPillar?->name;
+        $data['is_program_prioritas'] = (bool) ($data['is_program_prioritas'] ?? false);
         $data['mitra_program'] = $data['nama_mitra'] ?? $data['mitra_program'] ?? 'Internal TJSL INKA';
         if ($data['jenis_pengajuan'] !== 'external_stakeholder') {
             $data['nama_mitra'] = null;
@@ -276,6 +322,11 @@ final class ProgramChanges
             $data['rencana_anggaran'] = in_array('uang_tunai', $data['jenis_bantuan'], true)
                 ? ($data['nominal_uang_tunai'] ?? null)
                 : null;
+            if (! in_array('uang_tunai', $data['jenis_bantuan'], true)) {
+                $data['nama_pemilik_rekening'] = null;
+                $data['nomor_rekening'] = null;
+                $data['nama_bank'] = null;
+            }
             $jasa = collect($data['assistance_items']['jasa'] ?? [])
                 ->filter(fn (array $item) => filled($item['nama_item'] ?? null));
             $data['detail_jasa'] = $jasa->isEmpty()
@@ -303,6 +354,7 @@ final class ProgramChanges
                     'nama_item' => $item['nama_item'],
                     'jumlah' => $item['jumlah'] ?? null,
                     'keterangan' => $item['keterangan'] ?? null,
+                    'nomor_kontrak' => $type === 'jasa' ? ($item['nomor_kontrak'] ?? null) : null,
                 ]);
             }
         }
@@ -322,7 +374,11 @@ final class ProgramChanges
                 'laporan_akhir' => 'laporan_akhir',
                 'dokumentasi' => 'dokumentasi_kegiatan',
             ][$stage] ?? '';
-            $type = $key === $primaryType ? $primaryType : 'lainnya';
+            $type = $stage === 'proposal' && $key === 'survei_awal'
+                ? 'kelengkapan_survei'
+                : ($stage === 'laporan_akhir' && $key === 'pist'
+                    ? 'pist'
+                    : ($key === $primaryType ? $primaryType : 'lainnya'));
             $path = $file->store("programs/{$program->id}/documents", 'local');
             $document = $program->documents()->create([
                 'document_type' => $type,
@@ -332,7 +388,9 @@ final class ProgramChanges
                 'file_path' => $path,
                 'uploaded_at' => now(),
             ]);
-            if ($type === $primaryType) {
+            if ($type === $primaryType
+                || ($stage === 'proposal' && $type === 'kelengkapan_survei')
+                || ($stage === 'laporan_akhir' && $type === 'pist')) {
                 $oldDocuments = $program->documents()
                     ->where('kategori_tahap', $stage)
                     ->where('document_type', $type)
@@ -361,6 +419,7 @@ final class ProgramChanges
     {
         return collect(array_keys($request->file('documents', [])))
             ->intersect(array_keys(Program::PHASE_ONE_DOCUMENTS))
+            ->reject(fn (string $type): bool => $type === 'kelengkapan_survei' && $request->hasFile('documents.survei_awal.file'))
             ->contains(fn (string $type): bool => $type !== 'proposal_pengajuan_program');
     }
 }

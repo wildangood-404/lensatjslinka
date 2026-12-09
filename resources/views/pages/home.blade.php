@@ -31,7 +31,7 @@
         'realisasi' => (float) $item->realisasi_anggaran,
     ])->values();
 
-    $formatRupiah = fn ($value) => $value === null ? 'Belum tersedia' : 'Rp'.number_format((float) $value, 0, ',', '.');
+    $formatRupiah = fn ($value) => $value === null ? 'Belum tersedia' : 'Rp '.number_format((float) $value, 0, ',', '.');
     $briYear = (int) ($pumkBriDashboard['year'] ?? now()->year);
     $briMonth = (int) ($pumkBriDashboard['latest_month'] ?? 0);
     $briHasSnapshot = (bool) ($pumkBriDashboard['ketersediaan']['snapshot'] ?? false);

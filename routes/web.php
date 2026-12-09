@@ -3,23 +3,30 @@
 use App\Http\Controllers\AdminAuthController;
 use App\Http\Controllers\AdminBantuanCsrController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminHistoricalProgramImportController;
 use App\Http\Controllers\AdminNewsController;
 use App\Http\Controllers\AdminNotificationController;
 use App\Http\Controllers\AdminProfileController;
 use App\Http\Controllers\AdminProgramController;
+use App\Http\Controllers\AdminProgramImportController;
 use App\Http\Controllers\AdminTerasPaketController;
 use App\Http\Controllers\AdminTerasProdukController;
 use App\Http\Controllers\ExternalProposalController;
 use App\Http\Controllers\MonitoringUploadController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\ProgramReportController;
+use App\Http\Controllers\ProgramTpbAllocationController;
+use App\Http\Controllers\TpbRkaBudgetController;
 use App\Http\Controllers\PublicAuthController;
 use App\Http\Controllers\PublicProfileController;
 use App\Http\Controllers\PumkAdminDashboardController;
 use App\Http\Controllers\PumkBriController;
 use App\Http\Controllers\PumkBriPlanningController;
 use App\Http\Controllers\PumkMitraController;
+use App\Http\Controllers\PumkAnnualMonitoringController;
 use App\Http\Controllers\PumkMonitoringDiagnosticsController;
 use App\Http\Controllers\PumkOutstandingReportController;
+use App\Http\Controllers\PumkBriMonthlySnapshotController;
 use App\Http\Controllers\PumkUmkmBinaanController;
 use App\Http\Controllers\PumkUmkmBinaanImportController;
 use App\Http\Controllers\SuperAdminAuthController;
@@ -32,7 +39,7 @@ use App\Http\Controllers\SuperAdminUserController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'pages.public-home')->name('entry');
+Route::get('/', [PublicAuthController::class, 'entry'])->name('entry');
 Route::get('/proposal-eksternal/ajukan', [ExternalProposalController::class, 'create'])->name('external-proposals.create');
 Route::post('/proposal-eksternal', [ExternalProposalController::class, 'store'])
     ->middleware('throttle:10,1')
@@ -79,6 +86,17 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::redirect('/', '/admin/home')->name('dashboard');
         Route::get('/home', AdminDashboardController::class)->name('home');
+        Route::get('/report-program', ProgramReportController::class)->name('report-program');
+        Route::get('/program-tjsl/rka-tpb', [TpbRkaBudgetController::class, 'index'])->name('tpb-rka.index');
+        Route::post('/program-tjsl/rka-tpb', [TpbRkaBudgetController::class, 'store'])->name('tpb-rka.store');
+        Route::put('/program-tjsl/{program}/alokasi-tpb', [ProgramTpbAllocationController::class, 'update'])->name('programs.tpb-allocations.update');
+        Route::get('/program-tjsl/import', [AdminProgramImportController::class, 'index'])->name('programs.import');
+        Route::post('/program-tjsl/import', [AdminProgramImportController::class, 'store'])->name('programs.import.store');
+        Route::get('/program-tjsl/import/template.xlsx', [AdminProgramImportController::class, 'template'])->name('programs.import.template');
+        Route::get('/program-tjsl/import-lampau', [AdminHistoricalProgramImportController::class, 'index'])->name('programs.import-lampau');
+        Route::post('/program-tjsl/import-lampau', [AdminHistoricalProgramImportController::class, 'store'])->name('programs.import-lampau.store');
+        Route::get('/program-tjsl/import-lampau/template.xlsx', [AdminHistoricalProgramImportController::class, 'template'])->name('programs.import-lampau.template');
+        Route::post('/program-tjsl/{program}/arsip-susulan', [AdminHistoricalProgramImportController::class, 'storeArchiveDocuments'])->name('programs.archive-documents.store');
         Route::get('/program-documents/{document}/lihat', [AdminProgramController::class, 'viewDocument'])->name('program-documents.view');
         Route::get('/program-documents/{document}', [AdminProgramController::class, 'downloadDocument'])->name('program-documents.download');
         Route::delete('/program-documents/{document}', [AdminProgramController::class, 'destroyDocument'])->name('program-documents.destroy');
@@ -116,6 +134,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/proposal-eksternal/{proposal}', [ExternalProposalController::class, 'show'])->name('external-proposals.show');
         Route::get('/proposal-eksternal/{proposal}/preview', [ExternalProposalController::class, 'preview'])->name('external-proposals.preview');
         Route::get('/proposal-eksternal/{proposal}/download', [ExternalProposalController::class, 'download'])->name('external-proposals.download');
+        Route::get('/proposal-eksternal/{proposal}/survei/download', [ExternalProposalController::class, 'downloadSurvey'])->name('external-proposals.survey.download');
         Route::post('/proposal-eksternal/{proposal}/terima', [ExternalProposalController::class, 'accept'])->name('external-proposals.accept');
         Route::post('/proposal-eksternal/{proposal}/tolak', [ExternalProposalController::class, 'reject'])->name('external-proposals.reject');
     });
@@ -140,6 +159,7 @@ Route::prefix('admin-pumk')->name('pumk-admin.')->group(function () {
         Route::post('/logout', [PublicAuthController::class, 'logout'])->name('logout');
         Route::redirect('/', '/admin-pumk/home')->name('dashboard');
         Route::get('/home', PumkAdminDashboardController::class)->name('home');
+        Route::get('/monitoring/kunjungan-tahunan', PumkAnnualMonitoringController::class)->name('monitoring.annual');
         Route::get('/umkm-binaan/report-outstanding', PumkOutstandingReportController::class)->name('umkm-binaan.report-outstanding');
         Route::get('/umkm-binaan/daftar', [PumkMitraController::class, 'index'])->name('umkm-binaan.index');
         Route::get('/umkm-binaan/template.xlsx', [PumkUmkmBinaanImportController::class, 'template'])->name('umkm-binaan.template');
@@ -231,6 +251,11 @@ Route::prefix('admin-pumk')->name('pumk-admin.')->group(function () {
         Route::put('/mitra/{mitra}', [PumkMitraController::class, 'update'])->name('mitra.update');
         Route::post('/mitra/{mitra}/pinjaman/{pinjaman}/angsuran', [PumkMitraController::class, 'storeAngsuran'])
             ->name('mitra.angsuran.store');
+        Route::post('/mitra/{mitra}/pinjaman/{pinjaman}/reschedule', [PumkMitraController::class, 'storeReschedule'])
+            ->name('mitra.reschedule.store');
+        Route::get('/mitra/{mitra}/pinjaman/{pinjaman}/reschedule/{version}/dokumen', [PumkMitraController::class, 'downloadRescheduleDocument'])
+            ->whereNumber('version')
+            ->name('mitra.reschedule.document');
         Route::patch('/mitra/{mitra}/pinjaman/{pinjaman}/angsuran/{angsuran}', [PumkMitraController::class, 'updateAngsuran'])
             ->name('mitra.angsuran.update');
         Route::get('/mitra/{mitra}/pinjaman/{pinjaman}/angsuran/{angsuran}/bukti/lihat', [PumkMitraController::class, 'viewPaymentProof'])
@@ -269,7 +294,22 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
         Route::post('/logout', [PublicAuthController::class, 'logout'])->name('logout');
         Route::redirect('/', '/superadmin/home')->name('dashboard');
         Route::get('/home', SuperAdminDashboardController::class)->name('home');
-        Route::get('/pumk', [SuperAdminPumkMonitoringController::class, 'index'])->name('pumk.index');
+        Route::get('/report-program', ProgramReportController::class)->name('report-program');
+        Route::get('/pumk', fn (Request $request) => redirect()->route(
+            $request->query('tab') === 'bri'
+                ? 'superadmin.umkm-binaan-bri.report-outstanding'
+                : 'superadmin.umkm-binaan.report-outstanding',
+        ))->name('pumk.index');
+        Route::get('/umkm-binaan/report-outstanding', PumkOutstandingReportController::class)
+            ->name('umkm-binaan.report-outstanding');
+        Route::get('/umkm-binaan/daftar', [SuperAdminPumkMonitoringController::class, 'mitra'])
+            ->name('umkm-binaan.index');
+        Route::get('/umkm-binaan-bri/report-outstanding', PumkOutstandingReportController::class)
+            ->name('umkm-binaan-bri.report-outstanding');
+        Route::get('/umkm-binaan-bri/daftar', [PumkBriMonthlySnapshotController::class, 'index'])
+            ->name('umkm-binaan-bri.index');
+        Route::get('/umkm-binaan-bri/profil/{mitra}', [PumkBriMonthlySnapshotController::class, 'show'])
+            ->whereNumber('mitra')->name('umkm-binaan-bri.snapshot.show');
         Route::get('/pumk/rincian-data', PumkMonitoringDiagnosticsController::class)->name('pumk.diagnostics');
         Route::get('/pumk/mitra', [SuperAdminPumkMonitoringController::class, 'mitra'])->name('pumk.mitra');
         Route::get('/pumk/mitra/{mitra}', [SuperAdminPumkMonitoringController::class, 'kartu'])->name('pumk.kartu');
@@ -280,6 +320,10 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
         Route::get('/pumk/mitra/{mitra}/pinjaman/{pinjaman}/angsuran/{angsuran}/bukti/lihat', [PumkMitraController::class, 'viewPaymentProof'])->name('pumk.angsuran.bukti.view');
         Route::get('/pumk/mitra/{mitra}/pinjaman/{pinjaman}/angsuran/{angsuran}/bukti/unduh', [PumkMitraController::class, 'downloadPaymentProof'])->name('pumk.angsuran.bukti.download');
 
+        Route::get('/program-tjsl/import-lampau', [AdminHistoricalProgramImportController::class, 'index'])->name('programs.import-lampau');
+        Route::post('/program-tjsl/import-lampau', [AdminHistoricalProgramImportController::class, 'store'])->name('programs.import-lampau.store');
+        Route::get('/program-tjsl/import-lampau/template.xlsx', [AdminHistoricalProgramImportController::class, 'template'])->name('programs.import-lampau.template');
+        Route::post('/program-tjsl/{program}/arsip-susulan', [AdminHistoricalProgramImportController::class, 'storeArchiveDocuments'])->name('programs.archive-documents.store');
         Route::post('/program-tjsl/{program}/approve', [SuperAdminProgramController::class, 'approve'])->name('programs.approve');
         Route::post('/program-tjsl/{program}/reject', [SuperAdminProgramController::class, 'reject'])->name('programs.reject');
         Route::post('/program-tjsl/{program}/review-proposal', [SuperAdminProgramController::class, 'reviewTahap1'])->name('programs.review-proposal');

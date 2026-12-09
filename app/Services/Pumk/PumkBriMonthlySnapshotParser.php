@@ -80,6 +80,11 @@ class PumkBriMonthlySnapshotParser
                 'Angsuran Bunga yang Diterima Giro',
                 $rowNumber,
             );
+            $rescheduleColumn = $columns['jumlah_reschedule'] ?? null;
+            $rescheduleCount = $this->rescheduleCount(
+                $rescheduleColumn !== null ? ($cells[$rescheduleColumn] ?? null) : null,
+                $rowNumber,
+            );
             $location = collect([$regency, $province])->filter()->implode(', ');
             $payload = [
                 'kode_unit' => $this->nullableText($cells[$columns['kode_unit']] ?? null),
@@ -99,6 +104,7 @@ class PumkBriMonthlySnapshotParser
                 'jenis_usaha' => $businessType,
                 'accrued_interest' => $accruedInterest,
                 'angsuran_bunga_diterima_giro' => $giroInterest,
+                'jumlah_reschedule' => $rescheduleCount,
             ];
 
             $records[] = [
@@ -124,6 +130,7 @@ class PumkBriMonthlySnapshotParser
                 'jenis_usaha' => $businessType,
                 'accrued_interest' => $accruedInterest,
                 'angsuran_bunga_diterima_giro' => $giroInterest,
+                'jumlah_reschedule' => $rescheduleCount,
                 'source_payload' => $payload,
             ];
             $total = bcadd($total, $outstanding, 2);
@@ -185,8 +192,30 @@ class PumkBriMonthlySnapshotParser
             'outstanding' => 'outstanding_rp',
             'angsuran_bunga_diterima_giro' => 'angsuran_bunga_yang_diterima_giro',
             'kolektabilitas_bumn' => 'kolektibilitas_bumn',
+            'reschedule' => 'jumlah_reschedule',
+            'reschedule_ke' => 'jumlah_reschedule',
+            'status_reschedule' => 'jumlah_reschedule',
             default => $header,
         };
+    }
+
+    private function rescheduleCount(mixed $value, int $row): int
+    {
+        $text = trim((string) $value);
+        if ($text === '' || in_array(Str::lower($text), ['tidak', 'no', 'false'], true)) {
+            return 0;
+        }
+        if (in_array(Str::lower($text), ['ya', 'yes', 'true'], true)) {
+            return 1;
+        }
+        if (preg_match('/\d+/', $text, $matches) === 1) {
+            $count = (int) $matches[0];
+            if ($count >= 0 && $count <= 255) {
+                return $count;
+            }
+        }
+
+        throw new InvalidArgumentException("Baris {$row}: jumlah reschedule harus berupa angka atau penanda ya/tidak.");
     }
 
     private function requiredText(mixed $value, string $field, int $row, int $maxLength): string

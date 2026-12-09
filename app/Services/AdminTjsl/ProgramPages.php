@@ -4,8 +4,13 @@ namespace App\Services\AdminTjsl;
 
 use App\Models\Pillar;
 use App\Models\Program;
+use App\Models\ProgramTpbAllocation;
+use App\Models\TpbDashboard;
+use App\Models\TpbRkaBudget;
 use App\Support\TjslSubmissionStatusFilter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 final class ProgramPages
@@ -65,10 +70,49 @@ final class ProgramPages
     public function show(Request $request, Program $program): View
     {
         $this->workflow->own($request, $program);
+        $program->load('pillar', 'documents', 'photos', 'tujuan', 'assistanceItems', 'actualAssistanceItems', 'verificationVendors', 'logs.changer', 'tpbAllocations');
+        $tpbOptions = TpbDashboard::query()->orderBy('nomor_tpb')->get();
+        $budgetDate = Carbon::parse($program->tanggal_pelaksanaan ?? $program->tanggal_program ?? $program->created_at ?? now());
+        $budgetYear = (int) $budgetDate->format('Y');
+        $budgetMonth = (int) $budgetDate->format('n');
+        $budgetPeriodStart = $budgetDate->copy()->startOfMonth()->startOfDay();
+        $budgetPeriodEnd = $budgetDate->copy()->endOfMonth()->endOfDay();
+        $tpbBudgets = TpbRkaBudget::query()->forPeriod($budgetYear, $budgetMonth)->get()->keyBy('tpb_dashboard_id');
+        $tpbRealizations = ProgramTpbAllocation::query()
+            ->where('tahun', $budgetYear)
+            ->whereNotNull('realisasi_anggaran')
+            ->whereHas('program', function (Builder $query) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                $query->where(function (Builder $dates) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                    $dates->whereBetween('tanggal_pelaksanaan', [$budgetPeriodStart->toDateString(), $budgetPeriodEnd->toDateString()])
+                        ->orWhere(function (Builder $fallbackExecutionDate) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                            $fallbackExecutionDate->whereNull('tanggal_pelaksanaan')
+                                ->where(function (Builder $plannedDate) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                                    $plannedDate->whereBetween('tanggal_program', [$budgetPeriodStart->toDateString(), $budgetPeriodEnd->toDateString()])
+                                        ->orWhere(function (Builder $fallbackProgramDate) use ($budgetPeriodStart, $budgetPeriodEnd): void {
+                                            $fallbackProgramDate->whereNull('tanggal_program')
+                                                ->whereBetween('created_at', [$budgetPeriodStart, $budgetPeriodEnd]);
+                                        });
+                                });
+                        });
+                });
+            })
+            ->selectRaw('tpb_dashboard_id, SUM(realisasi_anggaran) AS total')
+            ->groupBy('tpb_dashboard_id')
+            ->pluck('total', 'tpb_dashboard_id');
+        $tpbBudgetData = $tpbOptions->mapWithKeys(fn (TpbDashboard $tpb): array => [
+            $tpb->id => [
+                'pagu' => (float) ($tpbBudgets->get($tpb->id)?->pagu_anggaran ?? 0),
+                'realisasi' => (float) $tpbRealizations->get($tpb->id, 0),
+            ],
+        ]);
 
         return view('admin.programs.form', [
-            'program' => $program->load('pillar', 'documents', 'photos', 'tujuan', 'assistanceItems', 'verificationVendors', 'logs.changer'),
+            'program' => $program,
             'pillars' => Pillar::all(),
+            'tpbOptions' => $tpbOptions,
+            'tpbBudgetYear' => $budgetYear,
+            'tpbBudgetMonth' => $budgetMonth,
+            'tpbBudgetData' => $tpbBudgetData,
             'editable' => $program->canBeEdited(),
         ]);
     }

@@ -27,6 +27,8 @@ class ExternalProposalController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $assistanceTypes = $request->input('jenis_bantuan', []);
+        $assistanceTypes = is_array($assistanceTypes) ? $assistanceTypes : [];
         $data = $request->validate([
             'asal_proposal' => ['required', 'string', 'max:255'],
             'program' => ['required', 'string', 'max:255'],
@@ -34,21 +36,48 @@ class ExternalProposalController extends Controller
             'contact_person' => ['required', 'string', 'max:255'],
             'no_wa_pic' => ['required', 'string', 'max:30'],
             'proposal_file' => ['required', 'file', 'mimes:pdf,docx', 'max:10240'],
+            'survei_file' => ['required', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:10240'],
+            'jenis_bantuan' => ['required', 'array', 'min:1'],
+            'jenis_bantuan.*' => ['required', Rule::in(['uang_tunai', 'barang', 'jasa'])],
+            'nominal_uang_tunai' => [Rule::requiredIf(in_array('uang_tunai', $assistanceTypes, true)), 'nullable', 'numeric', 'min:0'],
+            'nama_penerima' => [Rule::requiredIf(in_array('uang_tunai', $assistanceTypes, true)), 'nullable', 'string', 'max:255'],
+            'nama_bank_penerima' => [Rule::requiredIf(in_array('uang_tunai', $assistanceTypes, true)), 'nullable', 'string', 'max:255'],
+            'nomor_rekening_penerima' => [Rule::requiredIf(in_array('uang_tunai', $assistanceTypes, true)), 'nullable', 'string', 'max:255'],
+            'rincian_barang' => [Rule::requiredIf(in_array('barang', $assistanceTypes, true)), 'nullable', 'string', 'max:10000'],
+            'rincian_jasa' => [Rule::requiredIf(in_array('jasa', $assistanceTypes, true)), 'nullable', 'string', 'max:10000'],
         ]);
 
         $file = $request->file('proposal_file');
+        $survey = $request->file('survei_file');
         $path = $file->store('program-eksternal/proposals', 'local');
-        ProgramEksternal::create([
-            'status' => ProgramEksternal::STATUS_WAITING,
-            'tanggal_diterima' => today(),
-            'asal_proposal' => $data['asal_proposal'],
-            'program' => $data['program'],
-            'deskripsi_kegiatan' => $data['deskripsi_kegiatan'],
-            'contact_person' => $data['contact_person'],
-            'no_wa_pic' => $data['no_wa_pic'],
-            'proposal_file_path' => $path,
-            'proposal_file_name' => $file->getClientOriginalName(),
-        ]);
+        $surveyPath = $survey->store('program-eksternal/surveys', 'local');
+        try {
+            ProgramEksternal::create([
+                'status' => ProgramEksternal::STATUS_WAITING,
+                'tanggal_diterima' => today(),
+                'asal_proposal' => $data['asal_proposal'],
+                'program' => $data['program'],
+                'deskripsi_kegiatan' => $data['deskripsi_kegiatan'],
+                'contact_person' => $data['contact_person'],
+                'no_wa_pic' => $data['no_wa_pic'],
+                'jenis_bantuan' => $data['jenis_bantuan'],
+                'nominal_uang_tunai' => $data['nominal_uang_tunai'] ?? null,
+                'nama_penerima' => $data['nama_penerima'] ?? null,
+                'nama_bank_penerima' => $data['nama_bank_penerima'] ?? null,
+                'nomor_rekening_penerima' => $data['nomor_rekening_penerima'] ?? null,
+                'rincian_bantuan' => [
+                    'barang' => $this->linesToItems($data['rincian_barang'] ?? ''),
+                    'jasa' => $this->linesToItems($data['rincian_jasa'] ?? ''),
+                ],
+                'proposal_file_path' => $path,
+                'proposal_file_name' => $file->getClientOriginalName(),
+                'survei_file_path' => $surveyPath,
+                'survei_file_name' => $survey->getClientOriginalName(),
+            ]);
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete([$path, $surveyPath]);
+            throw $exception;
+        }
 
         return redirect()->route('external-proposals.create')
             ->with('success', 'Proposal berhasil diajukan dan menunggu review Admin TJSL.');
@@ -136,11 +165,27 @@ class ExternalProposalController extends Controller
         );
     }
 
+    public function downloadSurvey(ProgramEksternal $proposal)
+    {
+        abort_unless($proposal->survei_file_path && Storage::disk('local')->exists($proposal->survei_file_path), 404);
+        $filename = trim(str_replace(
+            ['/', '\\', '"', "\r", "\n"],
+            '-',
+            $proposal->survei_file_name ?: basename($proposal->survei_file_path),
+        ));
+
+        return Storage::disk('local')->download(
+            $proposal->survei_file_path,
+            $filename !== '' ? $filename : 'dokumen-survei',
+        );
+    }
+
     public function accept(Request $request, ProgramEksternal $proposal): RedirectResponse
     {
         $programFilePath = null;
+        $surveyFilePath = null;
         try {
-            $program = DB::transaction(function () use ($request, $proposal, &$programFilePath): Program {
+            $program = DB::transaction(function () use ($request, $proposal, &$programFilePath, &$surveyFilePath): Program {
                 $proposal = ProgramEksternal::query()->lockForUpdate()->findOrFail($proposal->id);
                 abort_unless($proposal->status === ProgramEksternal::STATUS_WAITING, 409);
 
@@ -171,7 +216,7 @@ class ExternalProposalController extends Controller
                     'sasaran_program' => 'Belum ditentukan',
                     'lokasi_program' => 'Belum ditentukan',
                     'mitra_program' => $proposal->asal_proposal,
-                    'rencana_anggaran' => 0,
+                    'rencana_anggaran' => $proposal->nominal_uang_tunai ?? 0,
                     'realisasi_anggaran' => 0,
                     'tujuan_program' => $description,
                     'status' => 'menunggu_review_proposal',
@@ -179,8 +224,21 @@ class ExternalProposalController extends Controller
                     'submitted_at' => now(),
                     'pic_nama' => $proposal->contact_person,
                     'pic_telepon' => $proposal->no_wa_pic,
-                    'jenis_bantuan' => [],
+                    'jenis_bantuan' => $proposal->jenis_bantuan ?? [],
+                    'nominal_uang_tunai' => $proposal->nominal_uang_tunai,
+                    'nama_pemilik_rekening' => $proposal->nama_penerima,
+                    'nomor_rekening' => $proposal->nomor_rekening_penerima,
+                    'nama_bank' => $proposal->nama_bank_penerima,
                 ]);
+                foreach (['barang', 'jasa'] as $type) {
+                    foreach ($proposal->rincian_bantuan[$type] ?? [] as $item) {
+                        $program->assistanceItems()->create([
+                            'tipe' => $type,
+                            'nama_item' => $item['nama_item'],
+                            'keterangan' => $item['keterangan'] ?? null,
+                        ]);
+                    }
+                }
 
                 $programFilePath = 'program-documents/external-proposal-'.$proposal->id.'-'.Str::uuid().'.'.$extension;
                 if (! Storage::disk('local')->copy($sourcePath, $programFilePath)) {
@@ -196,6 +254,22 @@ class ExternalProposalController extends Controller
                     'file_path' => $programFilePath,
                     'uploaded_at' => now(),
                 ]);
+                if ($proposal->survei_file_path && Storage::disk('local')->exists($proposal->survei_file_path)) {
+                    $surveyExtension = strtolower(pathinfo($proposal->survei_file_name ?: $proposal->survei_file_path, PATHINFO_EXTENSION));
+                    $surveyFilePath = 'program-documents/external-survey-'.$proposal->id.'-'.Str::uuid().'.'.$surveyExtension;
+                    if (! Storage::disk('local')->copy($proposal->survei_file_path, $surveyFilePath)) {
+                        throw new RuntimeException('Dokumen survei awal eksternal gagal disalin ke pengajuan Program TJSL.');
+                    }
+                    ProgramDocument::create([
+                        'program_id' => $program->id,
+                        'document_type' => 'kelengkapan_survei',
+                        'kategori_tahap' => 'proposal',
+                        'nama_dokumen' => 'Dokumen Survei Awal',
+                        'nama_file_asli' => $proposal->survei_file_name,
+                        'file_path' => $surveyFilePath,
+                        'uploaded_at' => now(),
+                    ]);
+                }
                 ProgramLog::create([
                     'program_id' => $program->id,
                     'from_status' => null,
@@ -214,6 +288,9 @@ class ExternalProposalController extends Controller
         } catch (\Throwable $exception) {
             if ($programFilePath !== null) {
                 Storage::disk('local')->delete($programFilePath);
+            }
+            if ($surveyFilePath !== null) {
+                Storage::disk('local')->delete($surveyFilePath);
             }
 
             throw $exception;
@@ -255,5 +332,18 @@ class ExternalProposalController extends Controller
         }
 
         return $slug;
+    }
+
+    /**
+     * @return array<int, array{nama_item: string}>
+     */
+    private function linesToItems(string $lines): array
+    {
+        return collect(preg_split('/\r\n|\r|\n/', $lines) ?: [])
+            ->map(fn (string $line): string => trim($line))
+            ->filter()
+            ->map(fn (string $line): array => ['nama_item' => $line])
+            ->values()
+            ->all();
     }
 }

@@ -1,11 +1,19 @@
-<x-layouts.pumk-admin :title="$pageTitle">
+@php
+    $isSuperAdminView = request()->routeIs('superadmin.*');
+    $reportRouteName = $isSuperAdminView
+        ? 'superadmin.umkm-binaan-bri.report-outstanding'
+        : 'pumk-admin.umkm-binaan-bri.report-outstanding';
+@endphp
+<x-dynamic-component :component="$isSuperAdminView ? 'layouts.admin' : 'layouts.pumk-admin'" :title="$pageTitle">
+    @include('pumk-admin.partials.module-styles')
+    @if($isSuperAdminView)
+        @include('pumk-admin.partials.superadmin-readonly-styles')
+    @endif
     @php
         $formatRupiah = static function (string $amount): string {
-            $negative = str_starts_with($amount, '-');
-            [$whole, $cents] = array_pad(explode('.', ltrim($amount, '-'), 2), 2, '00');
-            $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $whole) ?? $whole;
+            $amount = (float) $amount;
 
-            return ($negative ? '-' : '').'Rp '.$grouped.($cents === '00' ? '' : ','.$cents);
+            return ($amount < 0 ? '-' : '').'Rp '.number_format(abs($amount), 0, ',', '.');
         };
         $qualityClasses = [
             'Lancar' => 'is-lancar',
@@ -41,7 +49,7 @@
         .quality-badge.is-diragukan{background:#ffedd5;color:#9a3412}
         .quality-badge.is-macet{background:#fee2e2;color:#991b1b}
         @media(max-width:700px){.outstanding-heading{flex-direction:column}.outstanding-header-logos{align-self:flex-end}.outstanding-filter-grid{grid-template-columns:1fr}}
-        @media print{.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.outstanding-print-button,.outstanding-filter{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0;padding:0}.pumk-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:avoid;box-shadow:none}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+        @media print{@page{size:landscape;margin:10mm}.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.outstanding-print-button,.outstanding-filter{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0!important;padding:0!important}.pumk-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:auto;box-shadow:none}.outstanding-table-wrap{overflow:visible!important}.outstanding-table{min-width:0!important;font-size:9px}.outstanding-table thead{display:table-header-group}.outstanding-table tr{break-inside:avoid}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
     </style>
 
     <div class="pumk-page">
@@ -55,7 +63,7 @@
             </div>
         </div>
 
-        <form method="GET" action="{{ route('pumk-admin.umkm-binaan-bri.report-outstanding') }}" class="pumk-card outstanding-filter">
+        <form method="GET" action="{{ route($reportRouteName) }}" class="pumk-card outstanding-filter">
             <div class="outstanding-filter-grid">
                 <div class="pumk-field">
                     <label for="bulan">Bulan laporan</label>
@@ -76,7 +84,7 @@
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
                 <button type="submit" class="pumk-primary-button">Tampilkan</button>
-                <a href="{{ route('pumk-admin.umkm-binaan-bri.report-outstanding') }}" class="pumk-secondary-button">Periode terbaru</a>
+                <a href="{{ route($reportRouteName) }}" class="pumk-secondary-button">Periode terbaru</a>
             </div>
         </form>
 
@@ -199,4 +207,4 @@
             </div>
         </section>
     </div>
-</x-layouts.pumk-admin>
+</x-dynamic-component>

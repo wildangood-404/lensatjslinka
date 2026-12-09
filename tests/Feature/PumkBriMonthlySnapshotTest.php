@@ -56,11 +56,11 @@ class PumkBriMonthlySnapshotTest extends TestCase
             ->assertOk()
             ->assertSee('Februari 2026')
             ->assertSee('value="2" selected', false)
-            ->assertSee('Rp650.000');
+            ->assertSee('Rp 650.000');
         $this->get(route('pumk-admin.umkm-binaan-bri.index', ['bulan' => 1, 'tahun' => 2026]))
             ->assertOk()
             ->assertSee('value="1" selected', false)
-            ->assertSee('Rp700.000');
+            ->assertSee('Rp 700.000');
         $this->get(route('pumk-admin.umkm-binaan-bri.index', [
             'bulan' => 1,
             'tahun' => 2026,
@@ -76,7 +76,7 @@ class PumkBriMonthlySnapshotTest extends TestCase
             'tahun' => 2026,
         ]))->assertOk()
             ->assertSee('Februari 2026')
-            ->assertSee('Rp650.000');
+            ->assertSee('Rp 650.000');
     }
 
     public function test_xls_upload_is_supported_and_template_contains_all_17_columns(): void
@@ -158,6 +158,31 @@ class PumkBriMonthlySnapshotTest extends TestCase
             'bri_unit' => 'BRI Unit Ngawi',
             'outstanding' => 2000000,
             'kolektibilitas_bumn' => 'Kurang Lancar',
+        ]);
+    }
+
+    public function test_optional_reschedule_column_is_saved_when_present(): void
+    {
+        $headers = \App\Services\Pumk\PumkBriMonthlySnapshotImportService::TEMPLATE_HEADERS;
+        $headers[] = 'Reschedule Ke';
+        $values = [
+            '003', 'BRI Unit Madiun', 'Mitra Reschedule', 'Jl. Kenanga', 'Jawa Timur',
+            'Kota Madiun', 'Perdagangan', '36 Bulan', '15/01/2026', '15/01/2029',
+            '1000000', '750000', 'Lancar', '', 'Kuliner', '10000', '5000', '2',
+        ];
+        $this->post(route('pumk-admin.umkm-binaan-bri.import'), [
+            'bulan' => 1,
+            'tahun' => 2026,
+            'import_file' => UploadedFile::fake()->createWithContent(
+                'snapshot-reschedule.csv',
+                implode("\n", [implode(',', $headers), implode(',', $values)]),
+            ),
+        ])->assertRedirect(route('pumk-admin.umkm-binaan-bri.create'))
+            ->assertSessionHas('import_result.status', 'imported');
+
+        $this->assertDatabaseHas('pumk_bri_snapshot_bulanan', [
+            'nama_mitra_binaan' => 'Mitra Reschedule',
+            'jumlah_reschedule' => 2,
         ]);
     }
 

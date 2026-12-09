@@ -23,6 +23,14 @@ class ProgramEksternal extends Model
         'program',
         'deskripsi_kegiatan',
         'contact_person',
+        'jenis_bantuan',
+        'nominal_uang_tunai',
+        'nama_penerima',
+        'nama_bank_penerima',
+        'nomor_rekening_penerima',
+        'rincian_bantuan',
+        'survei_file_path',
+        'survei_file_name',
         'no_wa_pic',
         'proposal_file_path',
         'proposal_file_name',
@@ -34,6 +42,9 @@ class ProgramEksternal extends Model
     {
         return [
             'tanggal_diterima' => 'date',
+            'jenis_bantuan' => 'array',
+            'nominal_uang_tunai' => 'decimal:2',
+            'rincian_bantuan' => 'array',
         ];
     }
 

@@ -81,14 +81,61 @@ class PumkOutstandingReportTest extends TestCase
             && $total['principal'] === '2860.00');
     }
 
-    public function test_bri_report_uses_latest_snapshot_period_and_aggregates_all_five_column_tables(): void
+    public function test_internal_report_shows_reschedule_summary_and_distinct_partner_details(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $region = PumkWilayah::create(['nama' => 'Wilayah Reschedule', 'slug' => 'wilayah-reschedule']);
+        $sector = PumkSektorUsaha::create(['nama' => 'Sektor Reschedule', 'slug' => 'sektor-reschedule']);
+        $normal = $this->mitra('Mitra Normal', $region, $sector);
+        $once = $this->mitra('Mitra Reschedule Satu', $region, $sector);
+        $twice = $this->mitra('Mitra Reschedule Dua', $region, $sector);
+        $multiple = $this->mitra('Mitra Reschedule Tiga', $region, $sector);
+
+        $this->loan($normal, 0);
+        $this->loan($once, 0)->forceFill(['reschedule_ke1' => 'SPG-001'])->save();
+        $this->loan($twice, 0)->forceFill([
+            'reschedule_ke1' => 'SPG-002',
+            'reschedule_ke2' => 'SPG-003',
+        ])->save();
+        $this->loan($multiple, 0)->forceFill([
+            'reschedule_ke1' => 'SPG-004',
+            'reschedule_ke2' => 'SPG-005',
+            'reschedule_ke3' => 'SPG-006',
+        ])->save();
+
+        $this->get(route('pumk-admin.umkm-binaan.report-outstanding'))
+            ->assertOk()
+            ->assertSee('Rekapitulasi Reschedule UMKM')
+            ->assertSee('Rincian Status Reschedule per Mitra')
+            ->assertSee('Tidak Reschedule / Normal')
+            ->assertSee('Reschedule 3x atau lebih')
+            ->assertViewHas('rescheduleRows', function (array $rows): bool {
+                return count($rows) === 5
+                    && array_column($rows, 'mitra_count') === [1, 1, 1, 1, 4]
+                    && array_column($rows, 'loan_total') === ['1000.00', '1000.00', '1000.00', '1000.00', '4000.00']
+                    && array_column($rows, 'outstanding_total') === ['720.00', '720.00', '720.00', '720.00', '2880.00']
+                    && array_column($rows, 'percentage') === [25.0, 25.0, 25.0, 25.0, 100.0]
+                    && $rows[4]['is_total'];
+            })
+            ->assertViewHas('partnerRows', function (array $rows): bool {
+                $multiple = collect($rows)->firstWhere('nama_mitra', 'Mitra Reschedule Tiga');
+
+                return count($rows) === 4
+                    && $multiple['reschedule_label'] === 'Reschedule 3x atau lebih'
+                    && $multiple['loan_total'] === '1000.00'
+                    && $multiple['outstanding_total'] === '720.00';
+            });
+    }
+
+    public function test_bri_report_uses_latest_snapshot_period_and_aggregates_tables_without_reschedule(): void
     {
         $this->actingAs($this->pumkAdmin(), 'admin');
 
         $first = $this->briSnapshot('Mitra BRI A', 'BRI Unit Madiun', 'Perdagangan', 'Lancar', 100, 50, 1, 2026);
-        $this->briSnapshot('Mitra BRI A', 'BRI Unit Madiun', 'Perdagangan', 'Lancar', 1000, 800, 2, 2026, $first);
-        $this->briSnapshot('Mitra BRI A', 'BRI Unit Madiun', 'Perdagangan', 'Macet', 500, 200, 2, 2026, $first);
-        $this->briSnapshot('Mitra BRI B', 'BRI Unit Madiun', 'Perdagangan', 'Kurang Lancar', 2000, 1200, 2, 2026);
+        $this->briSnapshot('Mitra BRI A', 'BRI Unit Madiun', 'Perdagangan', 'Lancar', 1000, 800, 2, 2026, $first, rescheduleCount: 1);
+        $this->briSnapshot('Mitra BRI A', 'BRI Unit Madiun', 'Perdagangan', 'Macet', 500, 200, 2, 2026, $first, rescheduleCount: 2);
+        $this->briSnapshot('Mitra BRI B', 'BRI Unit Madiun', 'Perdagangan', 'Kurang Lancar', 2000, 1200, 2, 2026, rescheduleCount: 1);
         $this->briSnapshot('Mitra BRI C', 'BRI Unit Ngawi', 'Pertanian', 'Diragukan', 3000, 1500, 2, 2026);
 
         $region = PumkWilayah::create(['nama' => 'Wilayah Legacy', 'slug' => 'wilayah-legacy']);
@@ -102,7 +149,7 @@ class PumkOutstandingReportTest extends TestCase
             ->assertSee('Rekapitulasi Outstanding Berdasarkan Unit &amp; KC BRI', false)
             ->assertSee('outstanding-header-logos', false)
             ->assertSee('class="pumk-primary-button outstanding-print-button print:hidden"', false)
-            ->assertSee('.outstanding-print-button,.outstanding-filter{display:none!important}', false)
+            ->assertSee('outstanding-print-button,.outstanding-filter{display:none!important}', false)
             ->assertSee('Unit BRI')
             ->assertSee('KC BRI')
             ->assertSee('Nilai Realisasi (Penyaluran)')
@@ -118,6 +165,9 @@ class PumkOutstandingReportTest extends TestCase
 
         preg_match_all('/<th\b/', $response->getContent(), $headers);
         $this->assertCount(16, $headers[0]);
+        $response->assertDontSee('UMKM di-reschedule')
+            ->assertDontSee('Reschedule (UMKM)')
+            ->assertDontSee('Reschedule 1x');
 
         $response->assertViewHas('regionRows', function (array $rows): bool {
             $madiun = collect($rows)->firstWhere('label', 'BRI Unit Madiun');
@@ -393,6 +443,7 @@ class PumkOutstandingReportTest extends TestCase
         ?PumkBriMitra $mitra = null,
         ?string $regency = null,
         ?string $kodeUnit = null,
+        int $rescheduleCount = 0,
     ): PumkBriMitra {
         $mitra ??= PumkBriMitra::create([
             'nama_mitra' => $mitraName,
@@ -427,6 +478,7 @@ class PumkOutstandingReportTest extends TestCase
             'jumlah_realisasi' => $realization,
             'outstanding' => $outstanding,
             'kolektibilitas_bumn' => $quality,
+            'jumlah_reschedule' => $rescheduleCount,
         ]);
 
         return $mitra;

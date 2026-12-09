@@ -2,10 +2,9 @@
     $publicNavbarUser = auth('web')->user();
     $publicNavbarName = trim(($publicNavbarUser?->nama_depan ?? '').' '.($publicNavbarUser?->nama_belakang ?? ''));
     $myDashboardRoute = $publicNavbarUser ? app(\App\Services\Auth\LoginDestination::class)->routeFor($publicNavbarUser) : null;
-    $monitoringTjslActive = request()->routeIs('monitoring.tjsl');
     $monitoringBriActive = request()->routeIs('monitoring.bri');
     $monitoringInkaActive = request()->routeIs('monitoring.inka');
-    $monitoringActive = $monitoringTjslActive || $monitoringBriActive || $monitoringInkaActive;
+    $monitoringActive = $monitoringBriActive || $monitoringInkaActive;
 @endphp
 
 <style>
@@ -64,7 +63,6 @@
                     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg>
                 </button>
                 <div id="monitoring-desktop-menu" class="navbar-disclosure-menu" data-nav-disclosure-menu hidden>
-                    <a href="{{ route('monitoring.tjsl') }}" class="navbar-disclosure-link" @if($monitoringTjslActive) aria-current="page" @endif>Realisasi TJSL @if($monitoringTjslActive)<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>@endif</a>
                     <a href="{{ route('monitoring.bri') }}" class="navbar-disclosure-link" @if($monitoringBriActive) aria-current="page" @endif>PUMK BRI @if($monitoringBriActive)<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>@endif</a>
                     <a href="{{ route('monitoring.inka') }}" class="navbar-disclosure-link" @if($monitoringInkaActive) aria-current="page" @endif>PUMK PT INKA @if($monitoringInkaActive)<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>@endif</a>
                 </div>
@@ -146,7 +144,6 @@
                     Monitoring <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg>
                 </button>
                 <div id="monitoring-mobile-menu" class="mobile-monitoring-submenu" data-mobile-monitoring-menu hidden>
-                    <a href="{{ route('monitoring.tjsl') }}" class="navbar-disclosure-link" @if($monitoringTjslActive) aria-current="page" @endif>Realisasi TJSL @if($monitoringTjslActive)<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>@endif</a>
                     <a href="{{ route('monitoring.bri') }}" class="navbar-disclosure-link" @if($monitoringBriActive) aria-current="page" @endif>PUMK BRI @if($monitoringBriActive)<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>@endif</a>
                     <a href="{{ route('monitoring.inka') }}" class="navbar-disclosure-link" @if($monitoringInkaActive) aria-current="page" @endif>PUMK PT INKA @if($monitoringInkaActive)<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>@endif</a>
                 </div>

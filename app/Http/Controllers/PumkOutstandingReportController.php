@@ -63,7 +63,7 @@ class PumkOutstandingReportController extends Controller
 
     public function __invoke(Request $request, PiutangCalculator $calculator): View
     {
-        $sourceCategory = $request->routeIs('pumk-admin.umkm-binaan-bri.*') ? 'bri' : 'reguler';
+        $sourceCategory = $request->routeIs('pumk-admin.umkm-binaan-bri.*', 'superadmin.umkm-binaan-bri.*') ? 'bri' : 'reguler';
         $pageTitle = $sourceCategory === 'bri'
             ? 'Report Outstanding UMKM Binaan Via BRI'
             : 'Report Outstanding UMKM Binaan';
@@ -76,6 +76,7 @@ class PumkOutstandingReportController extends Controller
         $totals = $this->emptyGroup('Total');
         $qualityTotals = $this->emptyAmounts();
         $qualityRows = [];
+        $partnerSummaries = [];
         foreach (self::QUALITY_CATEGORIES as $category => $label) {
             $qualityRows[$category] = $this->emptyAmounts($label);
         }
@@ -90,8 +91,8 @@ class PumkOutstandingReportController extends Controller
             })
             ->when($excludedSourceKeys !== [], fn (Builder $query) => $query->whereNotIn('source_key', $excludedSourceKeys))
             ->whereHas('mitra', fn (Builder $query) => $query->where('kategori_binaan', $sourceCategory))
-            ->with(['mitra.wilayah', 'mitra.sektorUsaha', 'saldoAwal', 'angsuran'])
-            ->chunkById(200, function ($loans) use (&$regions, &$sectors, &$totals, &$qualityRows, &$qualityTotals, &$unratedLoans, $calculator): void {
+            ->with(['mitra.wilayah', 'mitra.sektorUsaha', 'saldoAwal', 'angsuran', 'rescheduleVersions'])
+            ->chunkById(200, function ($loans) use (&$regions, &$sectors, &$totals, &$qualityRows, &$qualityTotals, &$unratedLoans, &$partnerSummaries, $calculator): void {
                 foreach ($loans as $loan) {
                     $mitra = $loan->mitra;
                     $position = $calculator->hitungUntukPinjaman($loan);
@@ -99,6 +100,37 @@ class PumkOutstandingReportController extends Controller
                     $principal = (string) ($position['sisa_pokok'] ?? '0.00');
                     $interest = (string) ($position['sisa_bunga'] ?? '0.00');
                     $mitraId = (int) $loan->mitra_id;
+                    $legacyReschedules = collect([
+                        $loan->reschedule_ke1,
+                        $loan->reschedule_ke2,
+                        $loan->reschedule_ke3,
+                        $loan->reschedule_ke4,
+                    ])->filter(fn ($value): bool => filled($value))->count();
+                    $rescheduleCount = max($loan->rescheduleVersions->count(), $legacyReschedules);
+                    $partnerSummaries[$mitraId] ??= [
+                        'mitra_id' => $mitraId,
+                        'nama_mitra' => $mitra->nama_mitra,
+                        'reschedule_count' => 0,
+                        'loan_total' => '0.00',
+                        'outstanding_total' => '0.00',
+                    ];
+                    $partnerSummaries[$mitraId]['loan_total'] = bcadd(
+                        $partnerSummaries[$mitraId]['loan_total'],
+                        $this->decimalAmount($loan->pinjaman_pokok),
+                        2,
+                    );
+                    $partnerSummaries[$mitraId]['outstanding_total'] = bcadd(
+                        $partnerSummaries[$mitraId]['outstanding_total'],
+                        $this->decimalAmount($position['total_sisa'] ?? null),
+                        2,
+                    );
+                    $partnerSummaries[$mitraId]['reschedule_count'] = max(
+                        $partnerSummaries[$mitraId]['reschedule_count'],
+                        $rescheduleCount,
+                    );
+                    if ($rescheduleCount > 0) {
+                        $this->addReschedule($totals, $mitraId, $rescheduleCount);
+                    }
 
                     $this->addAmounts($totals, $mitraId, $principal, $interest);
 
@@ -115,10 +147,18 @@ class PumkOutstandingReportController extends Controller
                     $sectors[$sectorLabel] ??= $this->emptyGroup($sectorLabel);
                     $this->addAmounts($regions[$regionLabel], $mitraId, $principal, $interest);
                     $this->addAmounts($sectors[$sectorLabel], $mitraId, $principal, $interest);
+                    if ($rescheduleCount > 0) {
+                        $this->addReschedule($regions[$regionLabel], $mitraId, $rescheduleCount);
+                        $this->addReschedule($sectors[$sectorLabel], $mitraId, $rescheduleCount);
+                    }
 
                     if (isset(self::QUALITY_CATEGORIES[$category])) {
                         $this->addAmounts($qualityRows[$category], $mitraId, $principal, $interest);
                         $this->addAmounts($qualityTotals, $mitraId, $principal, $interest);
+                        if ($rescheduleCount > 0) {
+                            $this->addReschedule($qualityRows[$category], $mitraId, $rescheduleCount);
+                            $this->addReschedule($qualityTotals, $mitraId, $rescheduleCount);
+                        }
                     } else {
                         $unratedLoans++;
                     }
@@ -133,6 +173,16 @@ class PumkOutstandingReportController extends Controller
 
         ksort($regions, SORT_NATURAL | SORT_FLAG_CASE);
         ksort($sectors, SORT_NATURAL | SORT_FLAG_CASE);
+        $partnerRows = array_values(array_map(function (array $partner): array {
+            $partner['reschedule_label'] = $this->rescheduleLabel($partner['reschedule_count']);
+
+            return $partner;
+        }, $partnerSummaries));
+        usort($partnerRows, static fn (array $left, array $right): int => strnatcasecmp($left['nama_mitra'], $right['nama_mitra']));
+        $rescheduledPartners = array_filter(
+            array_column($partnerSummaries, 'reschedule_count', 'mitra_id'),
+            static fn (int $count): bool => $count > 0,
+        );
 
         return view('pumk-admin.umkm-binaan.report-outstanding', [
             'pageTitle' => $pageTitle,
@@ -143,6 +193,9 @@ class PumkOutstandingReportController extends Controller
             'qualityRows' => array_map($this->presentAmounts(...), array_values($qualityRows)),
             'qualityTotal' => $this->presentAmounts($qualityTotals, 'Total'),
             'unratedLoans' => $unratedLoans,
+            'partnerRows' => $partnerRows,
+            'rescheduleRows' => $this->rescheduleReportRows($partnerSummaries),
+            'rescheduleSummary' => $this->rescheduleSummary($rescheduledPartners),
         ]);
     }
 
@@ -181,7 +234,7 @@ class PumkOutstandingReportController extends Controller
             ->selectRaw(self::REALIZATION_SUM_SQL.' as realization')
             ->selectRaw(self::OUTSTANDING_SUM_SQL.' as outstanding')
             ->whereRaw('('.self::QUALITY_SQL.') IS NOT NULL')
-            ->groupByRaw(self::QUALITY_SQL)
+            ->groupBy('quality')
             ->get()
             ->keyBy('quality');
         $qualityRows = [];
@@ -224,7 +277,7 @@ class PumkOutstandingReportController extends Controller
             ->selectRaw('COUNT(DISTINCT mitra_id) as mitra_count')
             ->selectRaw(self::REALIZATION_SUM_SQL.' as realization')
             ->selectRaw(self::OUTSTANDING_SUM_SQL.' as outstanding')
-            ->groupByRaw($groupExpression)
+            ->groupBy('label')
             ->orderBy('label')
             ->get()
             ->map(fn ($row): array => [
@@ -313,7 +366,94 @@ class PumkOutstandingReportController extends Controller
             'mitra_count' => $total['mitra_count'] + $row['mitra_count'],
             'realization' => bcadd($total['realization'], $row['realization'], 2),
             'outstanding' => bcadd($total['outstanding'], $row['outstanding'], 2),
-        ], ['mitra_count' => 0, 'realization' => '0.00', 'outstanding' => '0.00']);
+        ], [
+            'mitra_count' => 0,
+            'realization' => '0.00',
+            'outstanding' => '0.00',
+        ]);
+    }
+
+    /**
+     * @param array<int, int> $partners
+     * @return array{total:int,once:int,twice:int,three_or_more:int}
+     */
+    private function rescheduleSummary(array $partners): array
+    {
+        return [
+            'total' => count($partners),
+            'once' => count(array_filter($partners, static fn (int $count): bool => $count === 1)),
+            'twice' => count(array_filter($partners, static fn (int $count): bool => $count === 2)),
+            'three_or_more' => count(array_filter($partners, static fn (int $count): bool => $count >= 3)),
+        ];
+    }
+
+    /**
+     * @param array<int, array{reschedule_count:int,loan_total:string,outstanding_total:string}> $partners
+     * @return list<array{label:string,mitra_count:int,loan_total:string,outstanding_total:string,percentage:float,is_total:bool}>
+     */
+    private function rescheduleReportRows(array $partners): array
+    {
+        $categories = [
+            'normal' => 'Tidak Reschedule / Normal',
+            'once' => 'Reschedule 1x',
+            'twice' => 'Reschedule 2x',
+            'three_or_more' => 'Reschedule 3x atau lebih',
+        ];
+        $groups = [];
+        foreach ($categories as $key => $label) {
+            $groups[$key] = [
+                'label' => $label,
+                'mitra_count' => 0,
+                'loan_total' => '0.00',
+                'outstanding_total' => '0.00',
+            ];
+        }
+
+        $totalLoan = '0.00';
+        $totalOutstanding = '0.00';
+        foreach ($partners as $partner) {
+            $tier = match (true) {
+                $partner['reschedule_count'] === 0 => 'normal',
+                $partner['reschedule_count'] === 1 => 'once',
+                $partner['reschedule_count'] === 2 => 'twice',
+                default => 'three_or_more',
+            };
+            $groups[$tier]['mitra_count']++;
+            $groups[$tier]['loan_total'] = bcadd($groups[$tier]['loan_total'], $partner['loan_total'], 2);
+            $groups[$tier]['outstanding_total'] = bcadd($groups[$tier]['outstanding_total'], $partner['outstanding_total'], 2);
+            $totalLoan = bcadd($totalLoan, $partner['loan_total'], 2);
+            $totalOutstanding = bcadd($totalOutstanding, $partner['outstanding_total'], 2);
+        }
+
+        $partnerCount = count($partners);
+        $rows = [];
+        foreach ($groups as $group) {
+            $rows[] = [
+                ...$group,
+                'percentage' => $partnerCount === 0 ? 0.0 : round($group['mitra_count'] / $partnerCount * 100, 1),
+                'is_total' => false,
+            ];
+        }
+        $rows[] = [
+            'label' => 'Total',
+            'mitra_count' => $partnerCount,
+            'loan_total' => $totalLoan,
+            'outstanding_total' => $totalOutstanding,
+            'percentage' => $partnerCount === 0 ? 0.0 : 100.0,
+            'is_total' => true,
+        ];
+
+        return $rows;
+    }
+
+    private function rescheduleLabel(int $count): string
+    {
+        return match (true) {
+            $count === 0 => 'Tidak Reschedule / Normal',
+            $count === 1 => 'Reschedule 1x',
+            $count === 2 => 'Reschedule 2x',
+            default => 'Reschedule 3x atau lebih',
+        };
     }
 
     private function decimalAmount(mixed $amount): string
@@ -337,6 +477,7 @@ class PumkOutstandingReportController extends Controller
         return [
             'label' => $label,
             'mitra_ids' => [],
+            'reschedule_levels' => [],
             'principal' => '0.00',
             'interest' => '0.00',
         ];
@@ -348,6 +489,12 @@ class PumkOutstandingReportController extends Controller
         $group['mitra_ids'][$mitraId] = true;
         $group['principal'] = bcadd($group['principal'], $principal, 2);
         $group['interest'] = bcadd($group['interest'], $interest, 2);
+    }
+
+    /** @param array<string, mixed> $group */
+    private function addReschedule(array &$group, int $mitraId, int $count): void
+    {
+        $group['reschedule_levels'][$mitraId] = max($group['reschedule_levels'][$mitraId] ?? 0, $count);
     }
 
     /** @param array<string, mixed> $group
@@ -374,6 +521,9 @@ class PumkOutstandingReportController extends Controller
             'mitra_count' => count($amounts['mitra_ids']),
             'principal' => $amounts['principal'],
             'interest' => $amounts['interest'],
+            'reschedule_once' => count(array_filter($amounts['reschedule_levels'], static fn (int $count): bool => $count === 1)),
+            'reschedule_twice' => count(array_filter($amounts['reschedule_levels'], static fn (int $count): bool => $count === 2)),
+            'reschedule_three_or_more' => count(array_filter($amounts['reschedule_levels'], static fn (int $count): bool => $count >= 3)),
         ];
     }
 }

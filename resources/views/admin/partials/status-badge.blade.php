@@ -12,7 +12,7 @@
         'tertunda' => 'waiting',
         'rejected_fase1', 'rejected_fase2', 'kasbon_ditolak', 'ditolak' => 'rejected',
         'approved_fase1', 'proposal_approve', 'survei_disetujui', 'pelaksanaan', 'kasbon_disetujui', 'pelaksanaan_program' => 'approved',
-        'completed', 'selesai' => 'completed',
+        'completed', 'selesai', 'berhenti' => 'completed',
         default => 'draft',
     };
     $statusLabel = [
@@ -37,6 +37,7 @@
         'menunggu_review_laporan_akhir' => 'Menunggu Review Laporan Akhir',
         'revisi_laporan_akhir' => 'Revisi Laporan Akhir',
         'selesai' => 'Selesai',
+        'berhenti' => 'Berhenti',
         'ditolak' => 'Ditolak',
     ][$visualStatus] ?? ucfirst(str_replace('_', ' ', $visualStatus));
 @endphp
@@ -69,6 +70,7 @@
         @case('kasbon_disetujui')
         @case('pelaksanaan_program')
         @case('selesai')
+        @case('berhenti')
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.7 2.7L16.5 9"/></svg>
             @break
     @endswitch

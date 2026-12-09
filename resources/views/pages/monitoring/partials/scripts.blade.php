@@ -30,11 +30,10 @@
                 Chart.defaults.font.size = 10;
                 Chart.defaults.font.weight = '500';
             }
-            const rupiah = new Intl.NumberFormat('id-ID', {
-                style: 'currency',
-                currency: 'IDR',
-                maximumFractionDigits: 0,
-            });
+            const rupiahNumbers = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+            const rupiah = {
+                format: (value) => `Rp ${rupiahNumbers.format(Number(value) || 0)}`,
+            };
             const compactNumber = new Intl.NumberFormat('id-ID', {
                 notation: 'compact',
                 maximumFractionDigits: 1,

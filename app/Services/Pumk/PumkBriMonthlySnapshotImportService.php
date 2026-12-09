@@ -149,7 +149,7 @@ class PumkBriMonthlySnapshotImportService
                 public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
                 {
                     return $row <= PumkBriMonthlySnapshotImportService::MAX_ROWS + 20
-                        && in_array($columnAddress, range('A', 'Q'), true);
+                        && in_array($columnAddress, range('A', 'R'), true);
                 }
             });
             $spreadsheet = $reader->load($path);
@@ -190,7 +190,7 @@ class PumkBriMonthlySnapshotImportService
                 }
 
                 $row = [];
-                foreach (array_slice($values, 0, 17) as $index => $value) {
+                foreach (array_slice($values, 0, 18) as $index => $value) {
                     $row[$this->columnName($index + 1)] = $value === null ? null : trim((string) $value);
                 }
                 $rows[$rowNumber] = $row;

@@ -41,7 +41,7 @@ class PageController extends Controller
             return redirect()->route('monitoring.bri', ['pumk_year' => $request->query('pumk_year')]);
         }
 
-        return $this->monitoringTjsl();
+        return $this->monitoringTjsl($request);
     }
 
     public function showcase(): View
@@ -49,9 +49,17 @@ class PageController extends Controller
         return view('pages.home-showcase');
     }
 
-    public function monitoringTjsl(): View
+    public function monitoringTjsl(Request $request): View
     {
-        return app(TjslDashboardPage::class)->monitoringTjsl();
+        $filters = $request->validate([
+            'tahun' => ['nullable', 'integer', 'between:1900,2100'],
+            'bulan' => ['nullable', 'integer', 'between:1,12'],
+            'tpb_dashboard_id' => ['nullable', 'integer', 'exists:tpb_dashboard,id'],
+            'is_program_prioritas' => ['nullable', 'in:0,1'],
+            'pillar_id' => ['nullable', 'integer', 'exists:pillars,id'],
+        ]);
+
+        return app(TjslDashboardPage::class)->monitoringTjsl($filters);
     }
 
     public function monitoringBri(Request $request): View

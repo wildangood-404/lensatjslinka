@@ -396,7 +396,7 @@
                         </div>
                         <div class="pumk-bri-field">
                             <label for="anggaran_rka">Anggaran Penyaluran PUMK (RKA)</label>
-                            <input id="anggaran_rka" name="anggaran_rka" type="text" inputmode="numeric" class="pumk-bri-money"
+                            <input id="anggaran_rka" name="anggaran_rka" type="text" inputmode="numeric" class="pumk-bri-money" data-rupiah-input
                                    value="{{ old('anggaran_rka') }}" placeholder="Contoh: 1.000.000.000" required>
                             @error('anggaran_rka')<span class="pumk-bri-error">{{ $message }}</span>@enderror
                         </div>
@@ -456,7 +456,7 @@
                         </div>
                         <div class="pumk-bri-field">
                             <label for="nominal">Nominal *</label>
-                            <input id="nominal" name="nominal" type="text" inputmode="numeric" class="pumk-bri-money"
+                            <input id="nominal" name="nominal" type="text" inputmode="numeric" class="pumk-bri-money" data-rupiah-input
                                    value="{{ old('nominal') }}" placeholder="Contoh: 250.000.000" required>
                             @error('nominal')<span class="pumk-bri-error">{{ $message }}</span>@enderror
                         </div>
@@ -506,31 +506,31 @@
                         </div>
                         <div class="pumk-bri-field">
                             <label for="total_dana_ditransfer">Total Dana Ditransfer</label>
-                            <input id="total_dana_ditransfer" name="total_dana_ditransfer" type="text" inputmode="numeric" class="pumk-bri-money"
+                            <input id="total_dana_ditransfer" name="total_dana_ditransfer" type="text" inputmode="numeric" class="pumk-bri-money" data-rupiah-input
                                    value="{{ old('total_dana_ditransfer') }}" placeholder="Contoh: 1.000.000.000" required>
                             @error('total_dana_ditransfer')<span class="pumk-bri-error">{{ $message }}</span>@enderror
                         </div>
                         <div class="pumk-bri-field">
                             <label for="angsuran_pokok">Angsuran Pokok</label>
-                            <input id="angsuran_pokok" name="angsuran_pokok" type="text" inputmode="numeric" class="pumk-bri-money"
+                            <input id="angsuran_pokok" name="angsuran_pokok" type="text" inputmode="numeric" class="pumk-bri-money" data-rupiah-input
                                    value="{{ old('angsuran_pokok') }}" placeholder="Contoh: 100.000.000" required>
                             @error('angsuran_pokok')<span class="pumk-bri-error">{{ $message }}</span>@enderror
                         </div>
                         <div class="pumk-bri-field">
                             <label for="jasmin">Jasmin (Jasa Administrasi)</label>
-                            <input id="jasmin" name="jasmin" type="text" inputmode="numeric" class="pumk-bri-money"
+                            <input id="jasmin" name="jasmin" type="text" inputmode="numeric" class="pumk-bri-money" data-rupiah-input
                                    value="{{ old('jasmin') }}" placeholder="Contoh: 5.000.000" required>
                             @error('jasmin')<span class="pumk-bri-error">{{ $message }}</span>@enderror
                         </div>
                         <div class="pumk-bri-field">
                             <label for="penyaluran">Penyaluran</label>
-                            <input id="penyaluran" name="penyaluran" type="text" inputmode="numeric" class="pumk-bri-money"
+                            <input id="penyaluran" name="penyaluran" type="text" inputmode="numeric" class="pumk-bri-money" data-rupiah-input
                                    value="{{ old('penyaluran') }}" placeholder="Contoh: 800.000.000" required>
                             @error('penyaluran')<span class="pumk-bri-error">{{ $message }}</span>@enderror
                         </div>
                         <div class="pumk-bri-field">
                             <label for="os">OS (Outstanding)</label>
-                            <input id="os" name="os" type="text" inputmode="numeric" class="pumk-bri-money"
+                            <input id="os" name="os" type="text" inputmode="numeric" class="pumk-bri-money" data-rupiah-input
                                    value="{{ old('os') }}" placeholder="Contoh: 250.000.000" required>
                             @error('os')<span class="pumk-bri-error">{{ $message }}</span>@enderror
                         </div>

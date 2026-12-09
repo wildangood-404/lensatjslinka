@@ -25,7 +25,7 @@ class PiutangCalculator
         PumkPinjaman $pinjaman,
         ?CarbonInterface $tanggalAcuan = null,
     ): array {
-        $pinjaman->loadMissing(['saldoAwal', 'angsuran']);
+        $pinjaman->loadMissing(['saldoAwal', 'angsuran', 'rescheduleVersions']);
         $hasilImpor = $pinjaman->source_updated_at !== null;
         $baseline = $pinjaman->baseline_sumber ?? $this->baselineSumber($pinjaman);
         $formulaSumber = $baseline['formula_sumber'] ?? [];
@@ -36,6 +36,10 @@ class PiutangCalculator
         $asOf = $tanggalAcuan !== null
             ? CarbonImmutable::instance($tanggalAcuan)
             : ($hasilImpor ? CarbonImmutable::parse($tanggalSumber) : CarbonImmutable::today());
+        $activeReschedule = $pinjaman->rescheduleVersions
+            ->filter(fn ($version): bool => $version->tanggal_efektif !== null
+                && $version->tanggal_efektif->toDateString() <= $asOf->toDateString())
+            ->last();
         if ($tanggalAcuan !== null && $pinjaman->source_updated_at !== null
             && $asOf->toDateString() < $pinjaman->source_updated_at->toDateString()) {
             throw new LogicException('Posisi sebelum snapshot impor belum dapat direkonstruksi dari data yang tersedia.');
@@ -107,6 +111,7 @@ class PiutangCalculator
             $mulaiSumber = isset($formulaSumber['mulai_angsuran'])
                 ? CarbonImmutable::parse($formulaSumber['mulai_angsuran'])
                 : $pinjaman->mulai_angsuran;
+            $mulaiSumber = $activeReschedule?->mulai_angsuran ?? $mulaiSumber;
             $pokokSumber = $sourceRawApplies ? ($formulaSumber['pokok_masuk_raw'] ?? null) : null;
             $bungaSumber = $sourceRawApplies ? ($formulaSumber['bunga_masuk_raw'] ?? null) : null;
             $pokokEfektif = bcadd((string) ($pokokSumber ?? $baseline['total_pokok_masuk'] ?? $pokokMasuk),
@@ -115,7 +120,9 @@ class PiutangCalculator
                 $bungaManualBaru, PumkDecimal::scale($bungaSumber, $bungaManualBaru));
             $schedule = $this->collectibilityFormula->calculate(
                 $mulaiSumber,
-                $formulaSumber['angsuran_bulanan'] ?? $pinjaman->nilai_angsuran_bulanan,
+                $activeReschedule?->nilai_angsuran_bulanan
+                    ?? $formulaSumber['angsuran_bulanan']
+                    ?? $pinjaman->nilai_angsuran_bulanan,
                 $formulaSumber['total_kewajiban'] ?? $pinjaman->total_pinjaman,
                 $pokokEfektif,
                 $bungaEfektif,
@@ -127,8 +134,8 @@ class PiutangCalculator
             $menggunakanBaselineSumber = true;
         } else {
             $schedule = $this->collectibilityFormula->calculate(
-                $pinjaman->mulai_angsuran,
-                $pinjaman->nilai_angsuran_bulanan,
+                $activeReschedule?->mulai_angsuran ?? $pinjaman->mulai_angsuran,
+                $activeReschedule?->nilai_angsuran_bulanan ?? $pinjaman->nilai_angsuran_bulanan,
                 $pinjaman->pinjaman_pokok !== null && $pinjaman->pinjaman_bunga !== null
                     ? $this->add($pinjaman->pinjaman_pokok, $pinjaman->pinjaman_bunga)
                     : null,

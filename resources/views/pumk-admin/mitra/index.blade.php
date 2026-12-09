@@ -11,11 +11,9 @@
         $selectedCollectibility = (string) $selectedCollectibility;
         $statusFilter = $statusFilter ?? 'aktif';
         $formatSummaryRupiah = static function (string $amount): string {
-            $negative = str_starts_with($amount, '-');
-            [$whole, $cents] = explode('.', ltrim($amount, '-'), 2);
-            $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $whole);
+            $amount = (float) $amount;
 
-            return ($negative ? '-' : '').'Rp'.$grouped.($cents === '00' ? '' : ','.$cents);
+            return ($amount < 0 ? '-' : '').'Rp '.number_format(abs($amount), 0, ',', '.');
         };
     @endphp
 
@@ -112,6 +110,13 @@
                         @php
                             $pinjaman = $mitra->pinjaman->first();
                             $status = $pinjaman?->rekap_category;
+                            $isRescheduled = $pinjaman && (
+                                filled($pinjaman->reschedule_ke1)
+                                || filled($pinjaman->reschedule_ke2)
+                                || filled($pinjaman->reschedule_ke3)
+                                || filled($pinjaman->reschedule_ke4)
+                                || $pinjaman->rescheduleVersions->isNotEmpty()
+                            );
                         @endphp
                         <tr>
                             <td><strong>{{ $mitra->nama_mitra }}</strong></td>
@@ -122,7 +127,13 @@
                                     {{ $collectibilityOptions[$status] ?? 'Belum dihitung' }}
                                 </span>
                             </td>
-                            <td>{{ $pinjaman?->status === 'lunas' ? 'Lunas' : ($pinjaman?->status === 'nonaktif' ? 'Nonaktif' : 'Aktif') }}</td>
+                            <td>
+                                {{ $pinjaman?->status === 'lunas' ? 'Lunas' : ($pinjaman?->status === 'nonaktif' ? 'Nonaktif' : 'Aktif') }}
+                                @if($isRescheduled)
+                                    <span class="inline-flex rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800" role="status">Reschedule</span>
+                                    <small class="block text-xs text-slate-600">Jadwal pinjaman pernah diperbarui.</small>
+                                @endif
+                            </td>
                             <td style="text-align:right;font-weight:600">
                                 {{ $pinjaman && $pinjaman->rekap_balance !== null ? $formatSummaryRupiah((string) $pinjaman->rekap_balance) : '—' }}
                             </td>

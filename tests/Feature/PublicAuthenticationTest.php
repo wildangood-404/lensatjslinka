@@ -11,36 +11,36 @@ class PublicAuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_public_pages_redirect_guests_to_the_public_login(): void
+    public function test_guest_home_directly_displays_the_login_page(): void
     {
         $this->get('/')
             ->assertOk()
-            ->assertSee('Portal Informasi TJSL &amp; PUMK', false)
-            ->assertSee('Login')
-            ->assertSee('images/LOGO TJSL.png')
-            ->assertSee('name="remember"', false)
-            ->assertSee('id="home-showcase"', false);
+            ->assertSee('action="'.route('login.store').'"', false)
+            ->assertSee('name="username"', false)
+            ->assertSee('name="password"', false)
+            ->assertDontSee('Portal Informasi TJSL &amp; PUMK', false)
+            ->assertDontSee('id="home-showcase"', false);
         $this->get('/teras-tjsl')->assertRedirect(route('login'));
         $this->get('/profil')->assertRedirect(route('login'));
 
         $this->get(route('login'))
-            ->assertRedirect(route('entry', ['login' => 1]));
+            ->assertOk()
+            ->assertSee('action="'.route('login.store').'"', false);
         $this->get(route('entry', ['login' => 1]))
             ->assertOk()
-            ->assertSee('x-data="{ loginOpen: true }"', false)
             ->assertSee('action="'.route('login.store').'"', false);
     }
 
-    public function test_failed_login_returns_to_home_with_the_login_modal_open(): void
+    public function test_failed_login_returns_to_home_with_login_form_visible(): void
     {
         $this->followingRedirects()
-            ->from(route('entry'))
+            ->from(route('login'))
             ->post(route('login.store'), [
                 'username' => 'unknown-user',
                 'password' => 'wrong-password',
             ])
             ->assertOk()
-            ->assertSee('x-data="{ loginOpen: true }"', false)
+            ->assertSee('action="'.route('login.store').'"', false)
             ->assertSee('Username atau password tidak sesuai.');
     }
 

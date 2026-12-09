@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TpbDashboard extends Model
 {
@@ -21,5 +22,15 @@ class TpbDashboard extends Model
             'rencana_anggaran' => 'decimal:2',
             'realisasi_anggaran' => 'decimal:2',
         ];
+    }
+
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(ProgramTpbAllocation::class);
+    }
+
+    public function rkaBudgets(): HasMany
+    {
+        return $this->hasMany(TpbRkaBudget::class);
     }
 }

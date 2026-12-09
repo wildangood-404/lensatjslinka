@@ -13,6 +13,7 @@ class ProgramAssistanceItem extends Model
         'nama_item',
         'jumlah',
         'keterangan',
+        'nomor_kontrak',
     ];
 
     public function program(): BelongsTo

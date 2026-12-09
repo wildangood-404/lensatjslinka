@@ -10,6 +10,7 @@ class UmkmMonitoring extends Model
     protected $fillable = [
         'mitra_id',
         'periode_tahun',
+        'tanggal_kunjungan',
         'jenis_kunjungan',
         'tindak_lanjut',
         'keterangan',
@@ -20,6 +21,7 @@ class UmkmMonitoring extends Model
     {
         return [
             'periode_tahun' => 'integer',
+            'tanggal_kunjungan' => 'date',
             'dokumentasi' => 'array',
         ];
     }

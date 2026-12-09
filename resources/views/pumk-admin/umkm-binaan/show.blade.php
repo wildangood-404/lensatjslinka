@@ -14,6 +14,7 @@
         $formatDate = static fn ($value) => $value ? \Illuminate\Support\Carbon::parse($value)->format('d-m-Y') : 'Belum diisi';
         $rupiah = static fn ($value) => 'Rp '.number_format((float) ($value ?? 0), 0, ',', '.');
         $angka = static fn ($value) => number_format((float) ($value ?? 0), 0, ',', '.');
+        $moneyInput = static fn ($value) => $value === null || $value === '' ? '' : number_format((float) $value, 0, ',', '.');
         $addressDetails = static function (string $prefix) use ($mitra): array {
             $legacyFallback = $prefix === 'ktp';
 
@@ -71,7 +72,8 @@
         $isRescheduled = filled($selectedLoan?->reschedule_ke1)
             || filled($selectedLoan?->reschedule_ke2)
             || filled($selectedLoan?->reschedule_ke3)
-            || filled($selectedLoan?->reschedule_ke4);
+            || filled($selectedLoan?->reschedule_ke4)
+            || $selectedLoan?->rescheduleVersions->isNotEmpty();
         $collectibilityClass = match ($selectedLoan?->kolektibilitas) {
             'lancar' => 'is-good',
             'kurang_lancar' => 'is-warning',
@@ -430,6 +432,11 @@
                         <div class="umkm-profile-item"><span>Tahun Pencairan</span><strong>{{ $profileValue($selectedLoan->tahun_pencairan) }}</strong></div>
                         <div class="umkm-profile-item"><span>Kolektibilitas</span><strong>{{ $collectibilityLabels[$selectedLoan->kolektibilitas] ?? 'Belum diisi' }}</strong></div>
                         <div class="umkm-profile-item"><span>Status Pinjaman</span><strong>{{ $loanStatusLabels[$selectedLoan->status_pinjaman] ?? \Illuminate\Support\Str::headline((string) $selectedLoan->status) }}</strong></div>
+                        <div class="umkm-profile-item">
+                            <span>Status Reschedule</span>
+                            <strong>{{ $isRescheduled ? 'Pernah di-reschedule' : 'Belum pernah di-reschedule' }}</strong>
+                            <small>{{ $isRescheduled ? 'Jadwal pinjaman telah diperbarui; lihat Riwayat Reschedule Bertingkat.' : 'Tidak ada perubahan jadwal reschedule yang tercatat.' }}</small>
+                        </div>
                     </div>
                     @unless($briMode)
                         <div class="mt-4 flex justify-end">
@@ -536,6 +543,62 @@
                         @endif
                     </div>
 
+                    @if($sourceCategory === 'reguler')
+                        <section class="profile-history-panel profile-print-hide">
+                            <h3 class="umkm-profile-section-label">Riwayat Reschedule Bertingkat</h3>
+                            <div class="umkm-table-wrap">
+                                <table class="umkm-profile-table">
+                                    <thead><tr><th>Versi</th><th>Nomor SPG</th><th>Tanggal Efektif</th><th>Jadwal Angsuran</th><th>Nilai Bulanan</th><th>Surat</th></tr></thead>
+                                    <tbody>
+                                        <tr>
+                                            <td>Awal</td>
+                                            <td>{{ $selectedLoan->spj_awal ?: '—' }}</td>
+                                            <td>{{ $formatDate($selectedLoan->tanggal_pencairan) }}</td>
+                                            <td>{{ $formatDate($selectedLoan->mulai_angsuran) }} — {{ $formatDate($selectedLoan->selesai_angsuran) }}</td>
+                                            <td>{{ $rupiah($selectedLoan->nilai_angsuran_bulanan) }}</td>
+                                            <td>Jadwal awal</td>
+                                        </tr>
+                                        @foreach($selectedLoan->rescheduleVersions as $version)
+                                            <tr>
+                                                <td>Reschedule {{ $version->version }}x</td>
+                                                <td>{{ $version->nomor_spg ?: '—' }}</td>
+                                                <td>{{ $formatDate($version->tanggal_efektif) }}</td>
+                                                <td>{{ $formatDate($version->mulai_angsuran) }} — {{ $formatDate($version->selesai_angsuran) }}</td>
+                                                <td>{{ $rupiah($version->nilai_angsuran_bulanan) }}</td>
+                                                <td><a href="{{ route('pumk-admin.mitra.reschedule.document', [$mitra, $selectedLoan, $version]) }}" class="pumk-table-action">{{ $version->surat_nama_asli }}</a></td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                            @if($loanIsActive)
+                                <form action="{{ route('pumk-admin.mitra.reschedule.store', [$mitra, $selectedLoan]) }}" method="POST" enctype="multipart/form-data" class="mt-5 grid gap-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4 md:grid-cols-2">
+                                    @csrf
+                                    <h4 class="text-base font-bold text-slate-900 md:col-span-2">Tambah Jadwal Reschedule {{ $selectedLoan->rescheduleVersions->count() + 1 }}x</h4>
+                                    <label class="block text-sm font-semibold text-slate-700">Nomor SPG Baru
+                                        <input name="nomor_spg" value="{{ old('nomor_spg') }}" maxlength="255" class="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal">
+                                    </label>
+                                    <label class="block text-sm font-semibold text-slate-700">Tanggal Efektif
+                                        <input type="date" name="tanggal_efektif" value="{{ old('tanggal_efektif', today()->toDateString()) }}" required class="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal">
+                                    </label>
+                                    <label class="block text-sm font-semibold text-slate-700">Mulai Angsuran Baru
+                                        <input type="date" name="mulai_angsuran" value="{{ old('mulai_angsuran') }}" required class="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal">
+                                    </label>
+                                    <label class="block text-sm font-semibold text-slate-700">Selesai Angsuran Baru
+                                        <input type="date" name="selesai_angsuran" value="{{ old('selesai_angsuran') }}" required class="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal">
+                                    </label>
+                                    <label class="block text-sm font-semibold text-slate-700">Nilai Angsuran Bulanan (Rp)
+                                        <input type="text" inputmode="numeric" data-rupiah-input name="nilai_angsuran_bulanan" value="{{ old('nilai_angsuran_bulanan', $moneyInput($selectedLoan->nilai_angsuran_bulanan)) }}" required class="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal">
+                                    </label>
+                                    <label class="block text-sm font-semibold text-slate-700">Surat Keterangan Reschedule
+                                        <input type="file" name="surat_reschedule" accept=".pdf,.jpg,.jpeg,.png" required class="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal">
+                                    </label>
+                                    <div class="flex justify-end md:col-span-2"><button type="submit" class="pumk-primary-button">Simpan Reschedule</button></div>
+                                </form>
+                            @endif
+                        </section>
+                    @endif
+
                     @if($loanIsActive)
                         @include('pumk-admin.mitra.partials.card.installment-form', [
                             'installmentHeading' => 'Update Piutang',
@@ -638,11 +701,31 @@
                 </details>
             @endif
 
+            <form method="GET" action="{{ route($binaanRoutePrefix.'.show', $mitra) }}" class="mb-5 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                <input type="hidden" name="tab" value="monitoring">
+                @if($selectedLoan)
+                    <input type="hidden" name="pinjaman" value="{{ $selectedLoan->id }}">
+                @endif
+                <label for="monitoring-period" class="block text-sm font-semibold text-slate-700">
+                    Periode Kunjungan
+                    <input id="monitoring-period" type="month" name="periode" value="{{ $monitoringPeriod }}" list="monitoring-period-options" class="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
+                </label>
+                <datalist id="monitoring-period-options">
+                    @foreach($monitoringPeriods as $period)
+                        <option value="{{ $period }}">
+                    @endforeach
+                </datalist>
+                <button type="submit" class="pumk-primary-button">Terapkan Periode</button>
+                <a href="{{ route($binaanRoutePrefix.'.show', [$mitra, 'tab' => 'monitoring', 'pinjaman' => $selectedLoan?->id]) }}" class="pumk-secondary-button">Semua Periode</a>
+                <span class="text-sm text-slate-500">{{ $monitoringRecords->count() }} catatan</span>
+            </form>
+
             <div class="umkm-table-wrap">
                 <table class="umkm-profile-table min-w-[1080px]">
                     <thead>
                         <tr>
                             <th class="w-14 text-center">No.</th>
+                            <th class="text-center">Tanggal Kunjungan</th>
                             <th class="text-center">Periode Tahun</th>
                             <th>Jenis Kunjungan</th>
                             <th>Tindaklanjut</th>
@@ -658,6 +741,7 @@
                             @endphp
                             <tr>
                                 <td class="text-center">{{ $loop->iteration }}</td>
+                                <td class="text-center">{{ $record->tanggal_kunjungan?->format('d-m-Y') ?? $record->created_at?->format('d-m-Y') }}</td>
                                 <td class="text-center"><span class="rounded-full bg-blue-50 px-3 py-1 font-semibold text-blue-700">{{ $record->periode_tahun }}</span></td>
                                 <td><span class="rounded-full bg-slate-100 px-2.5 py-1 font-semibold text-slate-700">{{ $record->jenis_kunjungan }}</span></td>
                                 <td class="whitespace-pre-line">{{ $record->tindak_lanjut }}</td>
@@ -690,7 +774,7 @@
                                 <td class="text-center text-slate-400">—</td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="py-8 text-center text-slate-500">Belum ada catatan kunjungan monitoring untuk UMKM binaan ini.</td></tr>
+                            <tr><td colspan="8" class="py-8 text-center text-slate-500">{{ $monitoringPeriod ? 'Tidak ada catatan kunjungan pada periode '.\Illuminate\Support\Carbon::createFromFormat('!Y-m', $monitoringPeriod)->format('m/Y').'.' : 'Belum ada catatan kunjungan monitoring untuk UMKM binaan ini.' }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -705,9 +789,9 @@
                     @csrf
                     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <label class="block text-sm font-semibold text-slate-700">
-                            Periode Tahun <span class="text-rose-600">*</span>
-                            <input type="number" name="periode_tahun" min="1900" max="2100" required value="{{ old('periode_tahun', now()->year) }}" class="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
-                            @error('periode_tahun')<span class="mt-1 block text-xs font-medium text-rose-600">{{ $message }}</span>@enderror
+                            Tanggal Kunjungan <span class="text-rose-600">*</span>
+                            <input type="date" name="tanggal_kunjungan" required value="{{ old('tanggal_kunjungan', today()->toDateString()) }}" class="mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
+                            @error('tanggal_kunjungan')<span class="mt-1 block text-xs font-medium text-rose-600">{{ $message }}</span>@enderror
                         </label>
                         <label class="block text-sm font-semibold text-slate-700">
                             Jenis Kunjungan <span class="text-rose-600">*</span>
