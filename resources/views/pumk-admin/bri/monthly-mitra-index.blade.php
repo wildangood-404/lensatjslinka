@@ -3,24 +3,32 @@
     $indexRouteName = $isSuperAdminView ? 'superadmin.umkm-binaan-bri.index' : 'pumk-admin.umkm-binaan-bri.index';
     $profileRouteName = $isSuperAdminView ? 'superadmin.umkm-binaan-bri.snapshot.show' : 'pumk-admin.umkm-binaan-bri.snapshot.show';
 @endphp
-<x-dynamic-component :component="$isSuperAdminView ? 'layouts.admin' : 'layouts.pumk-admin'" title="Daftar UMKM Binaan Via BRI">
+<x-layouts.admin title="Daftar UMKM Binaan Via BRI">
     @include('pumk-admin.partials.module-styles')
     @if($isSuperAdminView)
         @include('pumk-admin.partials.superadmin-readonly-styles')
     @endif
 
     <div class="pumk-page">
-        <div class="pumk-page-header">
-            <div>
-                <h1 class="pumk-page-title">Daftar UMKM Binaan Via BRI</h1>
-                <p class="pumk-page-subtitle">Data ditampilkan berdasarkan snapshot laporan bulanan yang dipilih.</p>
-            </div>
-            <div class="pumk-page-header-actions">
-                @unless($isSuperAdminView)
-                    <a href="{{ route('pumk-admin.umkm-binaan-bri.create') }}" class="pumk-primary-button">+ Tambah UMKM Binaan Via BRI</a>
-                @endunless
-                <button type="button" class="pumk-secondary-button print:hidden" onclick="window.print()">Cetak</button>
+        <div class="pumk-action-header">
+            <div class="pumk-action-header-top">
+                <div>
+                    <h1 class="pumk-page-title">Daftar UMKM Binaan Via BRI</h1>
+                    <p class="pumk-page-subtitle">Data ditampilkan berdasarkan snapshot laporan bulanan yang dipilih.</p>
+                </div>
                 @include('pumk-admin.partials.partner-logos', ['showBri' => true])
+            </div>
+            <div class="pumk-action-toolbar" role="toolbar" aria-label="Aksi UMKM Binaan Via BRI">
+                @unless($isSuperAdminView)
+                    <a href="{{ route('pumk-admin.umkm-binaan-bri.create') }}" class="pumk-action-button pumk-action-button-primary">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 8v8m-4-4h8"/></svg>
+                        <span>Tambah UMKM Binaan Via BRI</span>
+                    </a>
+                @endunless
+                <button type="button" class="pumk-action-button pumk-action-button-secondary print:hidden" onclick="window.print()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 14h10v7H7z"/></svg>
+                    <span>Cetak</span>
+                </button>
             </div>
         </div>
 
@@ -120,4 +128,4 @@
             @endif
         </section>
     </div>
-</x-dynamic-component>
+</x-layouts.admin>

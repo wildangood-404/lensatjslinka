@@ -12,6 +12,10 @@
             </div>
         </div>
 
+        @if(session('success'))
+            <div role="status" class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('success') }}</div>
+        @endif
+
         @include('admin.partials.status-filter', [
             'routeName' => 'admin.programs.index',
             'filterId' => 'admin-program-status-filter',
@@ -19,6 +23,17 @@
             'resultCount' => $programs->count(),
             'resultLabel' => 'program',
         ])
+
+        @php
+            $statusExportFilters = array_filter([
+                'status' => $statusFilter,
+                'pillar' => $selectedPillar?->slug,
+            ], static fn ($value): bool => $value !== null && $value !== '');
+        @endphp
+        <div class="mb-5 flex flex-wrap justify-end gap-2">
+            <a href="{{ route('admin.programs.export.pdf', $statusExportFilters) }}" class="inline-flex items-center rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-rose-700">Unduh PDF</a>
+            <a href="{{ route('admin.programs.export.excel', $statusExportFilters) }}" class="inline-flex items-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">Unduh Excel</a>
+        </div>
 
         <div class="space-y-5">
             @forelse ($programs as $program)

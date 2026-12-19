@@ -44,6 +44,7 @@ class PumkBriSnapshotParser
         $summaryRaw = $rows[$headerRow - 1][$columns['saldo_piutang']] ?? null;
         $summaryTotal = $this->decimal($summaryRaw, "ringkasan Saldo Piutang sheet {$sheetName}");
         $records = [];
+        $errors = [];
         $calculatedTotal = '0.00';
 
         foreach ($rows as $rowNumber => $cells) {
@@ -53,40 +54,84 @@ class PumkBriSnapshotParser
 
             $rawName = $cells[$columns['nama_mitra_binaan']] ?? null;
             if (trim((string) $rawName) === '') {
+                $hasData = collect($cells)->contains(fn ($value): bool => trim((string) $value) !== '');
+                if ($hasData) {
+                    $errors[] = [
+                        'row' => $rowNumber,
+                        'identity' => '',
+                        'status' => 'Gagal',
+                        'column' => 'Nama Mitra Binaan',
+                        'message' => 'Nama Mitra Binaan wajib diisi karena baris ini berisi data.',
+                    ];
+                }
+
                 continue;
             }
 
-            $name = $this->partnerName($rawName);
-            $balance = $this->decimal($cells[$columns['saldo_piutang']] ?? null, 'saldo piutang', $rowNumber);
-            [$qualityCode, $qualityLabel] = $this->collectibility(
-                $cells[$columns['kolektibilitas']] ?? null,
-                $rowNumber,
-            );
+            if (preg_match('/^(total|jumlah)\b/i', trim((string) $rawName))) {
+                continue;
+            }
 
-            $records[] = [
-                'nama_mitra' => $name,
-                'alamat' => $this->nullableLongText($cells[$columns['alamat']] ?? null),
-                'wilayah' => $this->nullableText($cells[$columns['wilayah']] ?? null),
-                'sektor_usaha' => $this->nullableText($cells[$columns['sektor_usaha']] ?? null),
-                'pinjaman' => $this->nullableDecimal($cells[$columns['pinjaman']] ?? null, 'pinjaman', $rowNumber),
-                'tenor_raw' => $this->nullableText($cells[$columns['tenor']] ?? null),
-                'saldo_piutang' => $balance,
-                'kolektibilitas_kode' => $qualityCode,
-                'kolektibilitas_label' => $qualityLabel,
-                'source_row' => $rowNumber,
-                'no_urut_sumber' => $this->nullableInteger($cells[$columns['no']] ?? null, 'no', $rowNumber),
-                'source_payload' => array_map(static fn (string $column): mixed => $cells[$column] ?? null, $columns),
-            ];
-            $calculatedTotal = bcadd($calculatedTotal, $balance, 2);
+            try {
+                $name = $this->partnerName($rawName);
+                $balance = $this->decimal($cells[$columns['saldo_piutang']] ?? null, 'saldo piutang', $rowNumber);
+                [$qualityCode, $qualityLabel] = $this->collectibility(
+                    $cells[$columns['kolektibilitas']] ?? null,
+                    $rowNumber,
+                );
+
+                $record = [
+                    'nama_mitra' => $name,
+                    'alamat' => $this->nullableLongText($cells[$columns['alamat']] ?? null),
+                    'wilayah' => $this->nullableText($cells[$columns['wilayah']] ?? null),
+                    'sektor_usaha' => $this->nullableText($cells[$columns['sektor_usaha']] ?? null),
+                    'pinjaman' => $this->nullableDecimal($cells[$columns['pinjaman']] ?? null, 'pinjaman', $rowNumber),
+                    'tenor_raw' => $this->nullableText($cells[$columns['tenor']] ?? null),
+                    'saldo_piutang' => $balance,
+                    'kolektibilitas_kode' => $qualityCode,
+                    'kolektibilitas_label' => $qualityLabel,
+                    'source_row' => $rowNumber,
+                    'no_urut_sumber' => $this->nullableInteger($cells[$columns['no']] ?? null, 'no', $rowNumber),
+                    'source_payload' => array_map(static fn (string $column): mixed => $cells[$column] ?? null, $columns),
+                ];
+                $records[] = $record;
+                $calculatedTotal = bcadd($calculatedTotal, $balance, 2);
+            } catch (InvalidArgumentException $exception) {
+                $errors[] = [
+                    'row' => $rowNumber,
+                    'identity' => trim((string) $rawName),
+                    'status' => 'Gagal',
+                    'column' => $this->columnFromError($exception->getMessage()),
+                    'message' => $this->humanizeError($exception->getMessage()),
+                ];
+            }
+        }
+
+        if ($errors !== []) {
+            throw new PumkBriSnapshotParseException(
+                $errors,
+                'Workbook memiliki baris yang perlu diperbaiki.',
+            );
         }
 
         if ($records === []) {
-            throw new InvalidArgumentException("Sheet {$sheetName} tidak memiliki baris data.");
+            throw new PumkBriSnapshotParseException([[
+                'row' => 1,
+                'identity' => '',
+                'status' => 'Gagal',
+                'column' => 'Header',
+                'message' => "Sheet {$sheetName} tidak memiliki baris data.",
+            ]], "Sheet {$sheetName} tidak memiliki baris data.");
         }
         if (bccomp($summaryTotal, $calculatedTotal, 2) !== 0) {
-            throw new InvalidArgumentException(
-                "Total Saldo Piutang sheet {$sheetName} tidak cocok: ringkasan {$summaryTotal}, hasil baris {$calculatedTotal}.",
-            );
+            $message = "Total Saldo Piutang sheet {$sheetName} tidak cocok: ringkasan {$summaryTotal}, hasil baris {$calculatedTotal}.";
+            throw new PumkBriSnapshotParseException([[
+                'row' => $headerRow - 1,
+                'identity' => 'Ringkasan total',
+                'status' => 'Gagal',
+                'column' => 'Saldo Piutang',
+                'message' => $message,
+            ]], $message);
         }
 
         return ['records' => $records, 'total' => $calculatedTotal];
@@ -166,8 +211,11 @@ class PumkBriSnapshotParser
         if ($name === '') {
             throw new InvalidArgumentException('Nama Mitra Binaan wajib diisi.');
         }
+        if (mb_strlen($name) > 255) {
+            throw new InvalidArgumentException('Nama Mitra Binaan melebihi 255 karakter.');
+        }
 
-        return mb_substr($name, 0, 255);
+        return $name;
     }
 
     private function normalizeHeader(mixed $value): string
@@ -261,5 +309,28 @@ class PumkBriSnapshotParser
     private function fieldError(string $field, ?int $row, string $message): string
     {
         return ($row === null ? '' : "Baris {$row}: ")."{$field} {$message}";
+    }
+
+    private function columnFromError(string $message): ?string
+    {
+        $text = mb_strtolower($message);
+        foreach ([
+            'nama mitra binaan' => 'Nama Mitra Binaan',
+            'saldo piutang' => 'Saldo Piutang',
+            'kolektibilitas' => 'Kolektibilitas',
+            'pinjaman' => 'Pinjaman',
+            'no ' => 'No',
+        ] as $field => $header) {
+            if (str_contains($text, $field)) {
+                return $header;
+            }
+        }
+
+        return null;
+    }
+
+    private function humanizeError(string $message): string
+    {
+        return preg_replace('/^Baris\s+\d+:\s*/i', '', $message) ?? $message;
     }
 }

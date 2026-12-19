@@ -47,6 +47,12 @@
         $selectedAssistance = is_array($selectedAssistance) ? $selectedAssistance : [];
         $selectedVerificationAssistance = old('jenis_bantuan_verifikasi', $program->jenis_bantuan_verifikasi ?? []);
         $selectedVerificationAssistance = is_array($selectedVerificationAssistance) ? $selectedVerificationAssistance : [];
+        $programKerjaRows = $programKerjaRows ?? collect();
+        $selectedProgramKerjaId = (int) old('program_kerja_id', $program->program_kerja_id);
+        $selectedProgramKerja = $programKerjaRows->firstWhere('id', $selectedProgramKerjaId);
+        $selectedProgramKerjaRemaining = $selectedProgramKerja
+            ? bcsub((string) $selectedProgramKerja->rka, (string) $selectedProgramKerja->total_realisasi_terpakai, 2)
+            : null;
         $selectedRoutes = old('jalur_pengajuan', $program->jalur_pengajuan ?? []);
         $selectedRoutes = is_array($selectedRoutes) ? $selectedRoutes : [];
         $vendorRows = old('vendors', $program->verificationVendors->where('tipe', 'barang')->map(fn ($vendor) => [
@@ -90,7 +96,8 @@
         $isStage2FormActive = ! $isSuperAdmin && in_array($program->status, ['proposal_approve', 'perbaikan'], true);
         $hasStage2Summary = $program->exists
             && ! $isStage2FormActive
-            && ($program->kesesuaian_rka
+            && ($program->program_kerja_id
+                || $program->kesesuaian_rka
                 || $program->kebutuhan_program
                 || $documents->where('kategori_tahap', 'survei')->isNotEmpty()
                 || in_array($program->status, ['menunggu_review_survei', 'survei_disetujui', 'tertunda', 'pelaksanaan', 'kasbon_disetujui', 'kasbon_ditolak', 'menunggu_review_laporan_akhir', 'revisi_laporan_akhir', 'selesai'], true));
@@ -167,8 +174,7 @@
         .stage-card-status{border-radius:999px;background:#f1f5f9;padding:5px 10px;color:#475569;font-size:12px;font-weight:600;white-space:nowrap}
         .stage-card-chevron{width:20px;height:20px;flex:none;color:#475569;transition:transform .2s ease}
         .stage-card-body{border-top:1px solid #e2e8f0;padding:20px 22px}
-        .stage-edit-section{padding:16px 0;border-top:1px solid #e2e8f0}
-        .stage-edit-section:first-of-type{border-top:0;padding-top:0}
+        .stage-edit-section .program-subsection-title:first-child{margin-top:0}
         .stage3-route-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
         .stage3-route-options .program-assistance-check{height:100%;align-items:flex-start;padding:14px}
         .stage3-route-options .program-assistance-check input{flex:0 0 18px;margin-top:2px}
@@ -207,7 +213,6 @@
         .stage-edit-section [data-item-list] .program-item-row{grid-template-columns:repeat(2,minmax(0,1fr))}
         .program-add-item{margin-top:10px;border:1px solid #2653ff;border-radius:6px;background:#eff6ff;padding:9px 13px;color:#1d4ed8;font-weight:600;cursor:pointer}
         .program-remove-item{border:0;border-radius:6px;background:#fee2e2;padding:9px 11px;color:#991b1b;font-weight:600;cursor:pointer}
-        .tpb-allocation-remove{padding:4px 3px;font-size:11px;line-height:1.1;white-space:normal}
         .program-subsection-title{margin:18px 0 8px;color:#334155;font-size:15px;font-weight:700}
         .program-date{max-width:320px}
         .verification-layout{display:grid;gap:14px}
@@ -217,10 +222,6 @@
         .verification-box-title{margin:1px 0 3px;color:#0f172a;font-size:16px;font-weight:700}
         .verification-box-description{margin:0;color:#64748b;font-size:13px;line-height:1.5}
         .verification-fields-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-        .verification-fields-stack{display:flex;flex-direction:column;gap:20px}
-        .verification-rka-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-        .verification-pillar-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-        .verification-rka-options .program-choice span,.verification-pillar-options .program-choice span{display:flex;min-height:48px;align-items:center;justify-content:center;padding:12px 16px;text-align:center;white-space:normal}
         .verification-fields-grid>.program-field{grid-template-columns:minmax(0,1fr);gap:6px;margin:0}
         .verification-fields-grid>.program-field>label,.verification-fields-grid>.program-field>span:first-child{padding-top:0}
         .verification-fields-grid>.program-field input,.verification-fields-grid>.program-field textarea,.verification-fields-grid>.program-field select{min-width:0}
@@ -261,7 +262,7 @@
         .verification-upload .program-file-picker label{background:#2653ff}
         .verification-upload .program-doc-row{padding:10px 0;border-bottom:1px solid #e2e8f0}
         .verification-upload .program-doc-row:last-child{border-bottom:0}
-        @media(min-width:640px){.verification-pillar-options{grid-template-columns:repeat(4,minmax(0,1fr))}.verification-assistance-options{grid-template-columns:repeat(3,minmax(0,1fr))}.verification-cash-source-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
+        @media(min-width:640px){.verification-assistance-options{grid-template-columns:repeat(3,minmax(0,1fr))}.verification-cash-source-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
         @media(min-width:768px){.program-info-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.verification-detail-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
         @media(min-width:1280px){.stage-edit-section [data-item-list] .program-item-row{grid-template-columns:minmax(0,1fr) minmax(150px,.55fr) minmax(0,1fr) auto}}
         @media(max-width:800px){.program-field,.program-workflow .category-row{grid-template-columns:1fr;gap:6px}.program-doc-row{grid-template-columns:1fr}.program-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.program-workflow .category-options{grid-template-columns:repeat(2,minmax(0,1fr))}.program-file-actions{min-height:30px}.program-review-buttons{grid-template-columns:1fr}.program-heading{align-items:flex-start;flex-direction:column}.verification-fields-grid{grid-template-columns:1fr}.verification-full-width{grid-column:auto}.verification-box{padding:15px}.verification-vendor-row{grid-template-columns:1fr}}
@@ -274,9 +275,22 @@
     <main class="program-workflow">
         @include('admin.partials.status-badge-styles')
         <header class="program-heading">
-            <h1>{{ $program->exists ? 'Detail Program TJSL INKA' : 'Buat Program Baru' }}</h1>
-            @if($program->exists)
-                @include('admin.partials.status-badge', ['status' => $program->status])
+            <div class="flex flex-wrap items-center gap-3">
+                <h1>{{ $program->exists ? 'Detail Program TJSL INKA' : 'Buat Program Baru' }}</h1>
+                @if($program->exists)
+                    @include('admin.partials.status-badge', ['status' => $program->status])
+                @endif
+            </div>
+            @if($program->exists && ! $isSuperAdmin)
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{{ route('admin.programs.edit', $program) }}" class="inline-flex min-h-10 items-center rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Edit Program</a>
+                    <form method="POST" action="{{ route('admin.programs.destroy', $program) }}" onsubmit="return confirm('Hapus program ini secara permanen? Seluruh rincian realisasi, dokumen, foto, dan riwayat status terkait akan dihapus. Referensi bantuan CSR akan dilepas. Tindakan ini tidak dapat dibatalkan.')">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="inline-flex min-h-10 items-center rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Hapus Program</button>
+                    </form>
+                    <a href="{{ route('admin.programs.index') }}" class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">← Kembali ke Status Program</a>
+                </div>
             @endif
         </header>
 
@@ -304,7 +318,8 @@
                         'stageStatus' => $program->exists ? ($statusLabels[$program->status] ?? 'Revisi') : 'Sedang Dikerjakan',
                     ])
                     <div id="stage-1-edit-content" class="stage-card-body" x-show="open" x-transition x-cloak>
-                    <div class="stage-edit-section">
+                    <div class="space-y-4">
+                    <div class="stage-edit-section rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h3 class="program-subsection-title">Jenis Kerja Sama &amp; Mitra</h3>
                     <div class="program-field">
                         <span>Tipe Kerja Sama</span>
@@ -340,7 +355,7 @@
                     </div>
                     </div>
 
-                <div class="stage-edit-section">
+                <div class="stage-edit-section rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h3 class="program-subsection-title">Informasi Utama Program</h3>
                     <div class="program-field">
                         <label for="nama_program">Nama Program <span aria-hidden="true">*</span></label>
@@ -354,20 +369,9 @@
                         <label for="tanggal-program">Tanggal Program <span aria-hidden="true">*</span></label>
                         <input id="tanggal-program" class="program-date" type="date" name="tanggal_program" required value="{{ old('tanggal_program', $program->tanggal_program?->format('Y-m-d')) }}">
                     </div>
-                    @include('admin.partials.pillar-selector', [
-                        'pillars' => $pillars,
-                        'selectedPillarId' => old('pillar_id', $program->pillar_id),
-                        'readonly' => false,
-                        'required' => true,
-                        'fieldLabel' => 'Kategori Program / Pilar',
-                    ])
-                    <label class="mt-4 flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
-                        <input type="checkbox" name="is_program_prioritas" value="1" @checked(old('is_program_prioritas', $program->is_program_prioritas)) class="h-4 w-4 rounded border-amber-400 text-amber-700 focus:ring-amber-600">
-                        Tandai sebagai Program Prioritas
-                    </label>
                 </div>
 
-                <div class="stage-edit-section">
+                <div class="stage-edit-section rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h3 class="program-subsection-title">Permintaan Bantuan / Anggaran</h3>
                     <div class="program-assistance-options">
                         @foreach(['uang_tunai' => 'Bantuan Uang Tunai', 'barang' => 'Barang', 'jasa' => 'Jasa'] as $type => $label)
@@ -419,7 +423,7 @@
                     @endforeach
                 </div>
 
-                <div class="stage-edit-section">
+                <div class="stage-edit-section rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h3 class="program-subsection-title">Kontak Person</h3>
                     <div class="program-field">
                         <label for="pic-nama">Nama Kontak Person</label>
@@ -431,7 +435,13 @@
                     </div>
                 </div>
 
-                <div class="stage-edit-section">
+                @include('admin.programs.partials.program-work-selection', [
+                    'instance' => 'program-work-proposal',
+                    'title' => 'Usulan Program Kerja',
+                    'required' => false,
+                ])
+
+                <div class="stage-edit-section rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     @php
                         $surveyAwal = $documents->firstWhere('document_type', 'kelengkapan_survei');
                     @endphp
@@ -481,6 +491,7 @@
                     </div>
                     <button type="button" class="program-blue" data-add-document="proposal-document-rows" data-field="documents" data-stage="proposal">Tambah Dokumen</button>
                 </div>
+                        </div>
 
                 <div class="program-actions">
                     <a class="program-blue" href="{{ route('admin.programs.index') }}">Kembali ke Overview</a>
@@ -669,7 +680,7 @@
                         </tbody>
                         <tfoot>
                             <tr>
-                                <td colspan="4">Total Nilai Valuasi (Barang &amp; Jasa)</td>
+                                <td colspan="4">Total Realisasi (Valuasi) (Barang &amp; Jasa)</td>
                                 <td class="number">
                                     @if($hasGoodsServicesValuation)
                                         Rp {{ number_format((float) $goodsServicesValuation, 0, ',', '.') }}
@@ -714,45 +725,10 @@
                 @if($isSuperAdmin && $program->status === 'menunggu_review_proposal')
                     <div class="mt-5 border-t border-slate-200 pt-5">
                         <h3 class="program-subsection-title">Review Pengajuan Proposal Program</h3>
-                        @include('admin.programs.partials.review-form', ['action' => route('superadmin.programs.review-proposal', $program), 'allowReject' => true, 'allowPillarChange' => true, 'pillars' => $pillars, 'currentPillarId' => $program->pillar_id])
+                        @include('admin.programs.partials.review-form', ['action' => route('superadmin.programs.review-proposal', $program), 'allowReject' => true])
                     </div>
                 @endif
                 </div>
-            </section>
-        @endif
-
-        @if($program->exists && ! $isSuperAdmin && ! in_array($program->status, ['selesai', 'completed'], true))
-            <section class="program-card">
-                <h2 class="program-section-title">Alokasi Anggaran per TPB</h2>
-                <p class="mb-4 text-sm text-slate-600">Masukkan alokasi rencana dan realisasi secara manual. Nilai realisasi digunakan untuk menghitung sisa pagu RKA TPB.</p>
-                <form method="POST" action="{{ route('admin.programs.tpb-allocations.update', $program) }}" class="space-y-4">
-                    @csrf
-                    @method('PUT')
-                    <div class="space-y-3" data-tpb-allocation-list>
-                        @foreach($program->tpbAllocations as $index => $allocation)
-                            <div class="grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-12" data-tpb-allocation-row>
-                                <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-5"><span>TPB</span><select class="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900" name="allocations[{{ $index }}][tpb_dashboard_id]" required><option value="">Pilih TPB</option>@foreach($tpbOptions as $tpb)<option value="{{ $tpb->id }}" @selected($allocation->tpb_dashboard_id === $tpb->id)>{{ $tpb->nomor_tpb }} — {{ $tpb->nama_tpb }}</option>@endforeach</select></label>
-                                <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Tahun</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="number" name="allocations[{{ $index }}][tahun]" min="1900" max="2100" value="{{ $allocation->tahun }}" required></label>
-                                <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Rencana (Rp)</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="text" inputmode="numeric" data-rupiah-input name="allocations[{{ $index }}][rencana_anggaran]" value="{{ $money(old("allocations.{$index}.rencana_anggaran", $allocation->rencana_anggaran)) }}" required></label>
-                                <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Realisasi (Rp)</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="text" inputmode="numeric" data-rupiah-input name="allocations[{{ $index }}][realisasi_anggaran]" value="{{ $money(old("allocations.{$index}.realisasi_anggaran", $allocation->realisasi_anggaran)) }}"></label>
-                                <button type="button" class="program-remove-item tpb-allocation-remove inline-flex h-10 w-full items-center justify-center rounded-lg px-1 text-center md:col-span-1 md:justify-self-end" data-remove-tpb-allocation>Hapus Alokasi</button>
-                            </div>
-                        @endforeach
-                    </div>
-                    <template data-tpb-allocation-template>
-                        <div class="grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-12" data-tpb-allocation-row>
-                            <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-5"><span>TPB</span><select class="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal text-slate-900" required data-allocation-field="tpb_dashboard_id"><option value="">Pilih TPB</option>@foreach($tpbOptions as $tpb)<option value="{{ $tpb->id }}">{{ $tpb->nomor_tpb }} — {{ $tpb->nama_tpb }}</option>@endforeach</select></label>
-                            <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Tahun</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="number" min="1900" max="2100" value="{{ $program->tanggal_program?->year ?? now()->year }}" required data-allocation-field="tahun"></label>
-                            <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Rencana (Rp)</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="text" inputmode="numeric" data-rupiah-input value="0" required data-allocation-field="rencana_anggaran"></label>
-                            <label class="flex flex-col gap-1.5 text-sm font-semibold text-slate-700 md:col-span-2"><span>Realisasi (Rp)</span><input class="h-10 w-full min-w-0 rounded-lg border border-slate-300 px-3 text-sm font-normal text-slate-900" type="text" inputmode="numeric" data-rupiah-input data-allocation-field="realisasi_anggaran"></label>
-                            <button type="button" class="program-remove-item tpb-allocation-remove inline-flex h-10 w-full items-center justify-center rounded-lg px-1 text-center md:col-span-1 md:justify-self-end" data-remove-tpb-allocation>Hapus Alokasi</button>
-                        </div>
-                    </template>
-                    <div class="flex flex-wrap gap-3">
-                        <button type="button" class="program-blue" data-add-tpb-allocation>Tambah TPB</button>
-                        <button type="submit" class="program-blue">Simpan Alokasi TPB</button>
-                    </div>
-                </form>
             </section>
         @endif
 
@@ -766,25 +742,25 @@
                 ])
                 <div id="stage-2-detail-content" class="stage-card-body" x-show="open" x-transition x-cloak>
             <h2 class="program-section-title">Hasil Verifikasi Program</h2>
-            @if($program->kesesuaian_rka || $program->kebutuhan_program)
+            @if($program->program_kerja_id || $program->kesesuaian_rka || $program->kebutuhan_program)
                 <div class="verification-detail-content">
                     <section class="verification-detail-group">
-                        <h3 class="verification-detail-title">01 Kesesuaian RKA &amp; Pilar Final</h3>
+                        <h3 class="verification-detail-title">01 Program Kerja &amp; Sisa Anggaran</h3>
                         <div class="verification-detail-grid">
-                            <div class="program-field"><span>Kesesuaian dengan RKA</span><strong>{{ $program->kesesuaian_rka ?: '-' }}</strong></div>
-                            <div class="program-field"><span>Pilar Final Verifikasi</span><strong>{{ $program->effective_pilar ?: '-' }}</strong></div>
+                            <div class="program-field"><span>Nama Program Kerja</span><strong>{{ $selectedProgramKerja?->nama_program_kerja ?: 'Belum terhubung' }}</strong></div>
+                            <div class="program-field"><span>Pilar</span><strong>{{ $selectedProgramKerja?->pilar ?: $program->effective_pilar ?: '-' }}</strong></div>
+                            <div class="program-field"><span>TPB</span><strong>{{ $selectedProgramKerja ? $selectedProgramKerja->no_tpb.' — '.$selectedProgramKerja->nama_tpb : ($program->no_tpb ?: '-') }}</strong></div>
+                            <div class="program-field"><span>Klasifikasi</span><strong>{{ $selectedProgramKerja?->jenis_program ?: $program->jenis_cid ?: $program->kesesuaian_rka ?: '-' }}</strong></div>
+                            <div class="program-field"><span>Prioritas Bidang</span><strong>{{ $selectedProgramKerja?->prioritas_bidang ?: $program->jenis_program_tpb ?: '-' }}</strong></div>
+                            <div class="program-field"><span>Program CSV</span><strong>{{ $selectedProgramKerja ? ($selectedProgramKerja->is_csv ? 'Ya' : 'Tidak') : '-' }}</strong></div>
+                            <div class="program-field"><span>Program Unggulan (SROI)</span><strong>{{ $selectedProgramKerja ? ($selectedProgramKerja->is_unggulan ? 'Ya' : 'Tidak') : '-' }}</strong></div>
+                            <div class="program-field"><span>Pagu RKA Program Kerja</span><strong>{{ $selectedProgramKerja ? 'Rp '.number_format((float) $selectedProgramKerja->rka, 0, ',', '.') : '-' }}</strong></div>
+                            <div class="program-field"><span>Total Realisasi Terpakai</span><strong>{{ $selectedProgramKerja ? 'Rp '.number_format((float) $selectedProgramKerja->total_realisasi_terpakai, 0, ',', '.') : '-' }}</strong></div>
+                            <div class="program-field"><span>Sisa Anggaran Program Kerja</span><strong class="{{ (float) ($selectedProgramKerja ? $selectedProgramKerjaRemaining : ($program->sisa_anggaran ?? 0)) >= 0 ? 'text-emerald-700' : 'text-rose-700' }}">{{ $selectedProgramKerja ? 'Rp '.number_format((float) $selectedProgramKerjaRemaining, 0, ',', '.') : ($program->sisa_anggaran === null ? '-' : 'Rp '.number_format((float) $program->sisa_anggaran, 0, ',', '.')) }}</strong></div>
                         </div>
                     </section>
                     <section class="verification-detail-group">
-                        <h3 class="verification-detail-title">02 Kategori TPB &amp; Sisa Anggaran</h3>
-                        <div class="verification-detail-grid">
-                            <div class="program-field"><span>Kategori Program (No. TPB)</span><strong>{{ $program->no_tpb ?: '-' }}</strong></div>
-                            <div class="program-field"><span>Jenis Program (Dalam TPB)</span><strong>{{ $program->jenis_program_tpb ?: '-' }}</strong></div>
-                            <div class="program-field"><span>Sisa Anggaran</span><strong>{{ $program->sisa_anggaran === null ? '-' : 'Rp '.number_format((float) $program->sisa_anggaran, 0, ',', '.') }}</strong></div>
-                        </div>
-                    </section>
-                    <section class="verification-detail-group">
-                        <h3 class="verification-detail-title">03 Hasil Verifikasi Lapangan</h3>
+                        <h3 class="verification-detail-title">02 Hasil Verifikasi Lapangan</h3>
                         <div class="verification-detail-grid">
                             <div class="program-field verification-detail-wide"><span>Kebutuhan Program</span><div class="program-readonly">{{ $program->kebutuhan_program ?: '-' }}</div></div>
                             <div class="program-field"><span>Lokasi Program</span><strong>{{ $program->lokasi_program ?: '-' }}</strong></div>
@@ -796,7 +772,7 @@
                         </div>
                     </section>
                     <section class="verification-detail-group">
-                        <h3 class="verification-detail-title">04 Usulan Jenis Bantuan</h3>
+                        <h3 class="verification-detail-title">03 Usulan Jenis Bantuan</h3>
                         @php
                             $verificationAssistanceRows = [];
                             if (in_array('uang', $program->jenis_bantuan_verifikasi ?? [], true)) {
@@ -889,7 +865,7 @@
             @if($isSuperAdmin && $program->status === 'menunggu_review_survei')
                 <div class="mt-5 border-t border-slate-200 pt-5">
                     <h3 class="program-subsection-title">Review Verifikasi Program</h3>
-                    @include('admin.programs.partials.review-form', ['action' => route('superadmin.programs.review-survei', $program), 'allowReject' => true, 'allowPillarChange' => true, 'pillars' => $pillars, 'currentPillarId' => $program->pillar_id])
+                    @include('admin.programs.partials.review-form', ['action' => route('superadmin.programs.review-survei', $program), 'allowReject' => true])
                 </div>
             @endif
                 </div>
@@ -911,74 +887,15 @@
                     <form id="survey-form" method="POST" enctype="multipart/form-data" action="{{ route('admin.programs.tahap2.store', $program) }}">
                         @csrf
                         <div class="verification-layout">
-                            <section class="verification-box">
-                                <header class="verification-box-header">
-                                    <span class="verification-box-number">01</span>
-                                    <div>
-                                        <h3 class="verification-box-title">Kesesuaian RKA &amp; Pilar Final</h3>
-                                        <p class="verification-box-description">Tentukan kesesuaian anggaran dan pilar yang akan digunakan sebagai kategori akhir program.</p>
-                                    </div>
-                                </header>
-                                <div class="verification-fields-stack flex flex-col gap-5">
-                                    <div class="program-field">
-                                        <span>Kesesuaian RKA <span aria-hidden="true">*</span></span>
-                                        <div class="verification-rka-options grid grid-cols-2 gap-3">
-                                            @foreach(['CID', 'NON CID'] as $rka)
-                                                <label class="program-choice"><input type="radio" name="kesesuaian_rka" value="{{ $rka }}" required @checked(old('kesesuaian_rka', $program->kesesuaian_rka) === $rka)><span>{{ $rka }}</span></label>
-                                            @endforeach
-                                        </div>
-                                    </div>
-                                    <div class="program-field">
-                                        <span>Pilihan Pilar (Final) <span aria-hidden="true">*</span></span>
-                                        <div class="verification-pillar-options grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                            @foreach($pillars as $pillar)
-                                                <label class="program-choice"><input type="radio" name="pilar_verifikasi" value="{{ $pillar->name }}" required @checked(old('pilar_verifikasi', $program->pilar_verifikasi ?: $program->kategori_program) === $pillar->name)><span>{{ $pillar->name }}</span></label>
-                                            @endforeach
-                                        </div>
-                                    </div>
-                                </div>
-                            </section>
+                            @include('admin.programs.partials.program-work-selection', [
+                                'instance' => 'program-work-survey',
+                                'title' => 'Program Kerja & Sisa Anggaran',
+                                'required' => true,
+                            ])
 
                             <section class="verification-box">
-                                @php
-                                    $selectedTpbBudget = $tpbBudgetData[$program->tpb_dashboard_id] ?? ['pagu' => 0, 'realisasi' => 0];
-                                @endphp
                                 <header class="verification-box-header">
                                     <span class="verification-box-number">02</span>
-                                    <div>
-                                        <h3 class="verification-box-title">Kategori TPB &amp; Sisa Anggaran</h3>
-                                        <p class="verification-box-description">Lengkapi klasifikasi Tujuan Pembangunan Berkelanjutan dan informasi anggaran tersisa.</p>
-                                    </div>
-                                </header>
-                                <div class="verification-fields-grid">
-                                    <div class="program-field">
-                                        <label for="no-tpb">TPB</label>
-                                        <select id="no-tpb" name="tpb_dashboard_id" data-tpb-budget-select>
-                                            <option value="">Pilih TPB</option>
-                                            @foreach($tpbOptions as $tpb)
-                                                @php
-                                                    $tpbBudget = $tpbBudgetData[$tpb->id] ?? ['pagu' => 0, 'realisasi' => 0];
-                                                @endphp
-                                                <option value="{{ $tpb->id }}" data-pagu="{{ $tpbBudget['pagu'] }}" data-realisasi="{{ $tpbBudget['realisasi'] }}" @selected((string) old('tpb_dashboard_id', $program->tpb_dashboard_id) === (string) $tpb->id)>{{ $tpb->nomor_tpb }} — {{ $tpb->nama_tpb }}</option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-                                    <div class="program-field">
-                                        <label for="jenis-program-tpb">Jenis Program (Dalam TPB)</label>
-                                        <input id="jenis-program-tpb" name="jenis_program_tpb" value="{{ old('jenis_program_tpb', $program->jenis_program_tpb) }}" placeholder="Masukkan rincian sub-program">
-                                    </div>
-                                    <div class="program-field">
-                                        <span>Sisa Anggaran TPB (Rp)</span>
-                                        <output id="sisa-anggaran-display" class="block font-semibold text-slate-900" aria-live="polite">Rp {{ number_format((float) max(0, $selectedTpbBudget['pagu'] - $selectedTpbBudget['realisasi']), 0, ',', '.') }}</output>
-                                        <input id="sisa-anggaran" name="sisa_anggaran" type="hidden" data-tpb-remaining value="{{ max(0, $selectedTpbBudget['pagu'] - $selectedTpbBudget['realisasi']) }}">
-                                        <small class="text-slate-500">Pagu RKA TPB dikurangi realisasi pada bulan {{ $tpbBudgetMonth }} tahun {{ $tpbBudgetYear }}.</small>
-                                    </div>
-                                </div>
-                            </section>
-
-                            <section class="verification-box">
-                                <header class="verification-box-header">
-                                    <span class="verification-box-number">03</span>
                                     <div>
                                         <h3 class="verification-box-title">Hasil Verifikasi Lapangan</h3>
                                         <p class="verification-box-description">Catat kebutuhan, lokasi, sasaran, dan tanggal pelaksanaan hasil survei lapangan.</p>
@@ -1010,7 +927,7 @@
 
                             <section class="verification-box">
                                 <header class="verification-box-header">
-                                    <span class="verification-box-number">04</span>
+                                    <span class="verification-box-number">03</span>
                                     <div>
                                         <h3 class="verification-box-title">Usulan Jenis Bantuan <span class="text-red-600">*</span></h3>
                                         <p class="verification-box-description">Pilih satu atau beberapa jenis bantuan. Rincian lanjutan muncul setelah jenis bantuan dipilih.</p>
@@ -1158,7 +1075,7 @@
 
                             <section class="verification-box verification-upload">
                                 <header class="verification-box-header">
-                                    <span class="verification-box-number">05</span>
+                                    <span class="verification-box-number">04</span>
                                     <div>
                                         <h3 class="verification-box-title">Kelengkapan Survei</h3>
                                         <p class="verification-box-description">Unggah berkas utama dan dokumen tambahan. Setiap file maksimal 10 MB.</p>
@@ -1324,9 +1241,8 @@
                     @if($program->nama_program_laporan || $program->no_dokumen_laporan || $program->nilai_program_realisasi !== null || $program->realisasi_bantuan_uang_tunai !== null || $program->nilai_uang_barang_bekas !== null || $actualAssistanceItems->isNotEmpty())
                         <div class="verification-detail-grid mb-5">
                             <div class="program-field"><span>Nama Program</span><strong>{{ $program->nama_program_laporan ?: $program->nama_program }}</strong></div>
-                            <div class="program-field"><span>Uang Real</span><strong>Rp {{ number_format((float) $stage5Financials['cash_real'], 0, ',', '.') }}</strong></div>
-                            <div class="program-field"><span>Nilai Valuasi</span><strong>Rp {{ number_format((float) $stage5Financials['valuation_total'], 0, ',', '.') }}</strong></div>
-                            <div class="program-field"><span>Nilai Uang Barang Bekas</span><strong>Rp {{ number_format((float) $stage5Financials['used_goods_value'], 0, ',', '.') }}</strong></div>
+                            <div class="program-field"><span>Realisasi (Dana TJSL)</span><strong>Rp {{ number_format((float) $stage5Financials['cash_real'], 0, ',', '.') }}</strong></div>
+                            <div class="program-field"><span>Realisasi (Valuasi)</span><strong>Rp {{ number_format((float) $stage5Financials['valuation_total'], 0, ',', '.') }}</strong></div>
                             <div class="program-field"><span>Total Realisasi Program</span><strong>Rp {{ number_format((float) $stage5Financials['total_realization'], 0, ',', '.') }}</strong></div>
                             <div class="program-field"><span>Nomor Dokumen</span><strong>{{ $program->no_dokumen_laporan ?: '-' }}</strong></div>
                             <div class="program-field"><span>Nama Dokumen</span><strong>{{ $program->nama_dokumen_laporan ?: '-' }}</strong></div>
@@ -1334,7 +1250,7 @@
                         @if($actualAssistanceItems->isNotEmpty())
                             <div class="mb-5 overflow-x-auto">
                                 <table class="w-full border-collapse text-left text-sm">
-                                    <thead><tr class="bg-slate-100"><th class="p-2">Jenis</th><th class="p-2">Rincian</th><th class="p-2">Jumlah</th><th class="p-2">Nilai</th><th class="p-2">Tanggal Keluar</th></tr></thead>
+                                    <thead><tr class="bg-slate-100"><th class="p-2">Jenis</th><th class="p-2">Rincian</th><th class="p-2">Jumlah</th><th class="p-2">Nilai</th><th class="p-2">Tanggal Keluar</th>@unless($isSuperAdmin)<th class="p-2">Aksi</th>@endunless</tr></thead>
                                     <tbody>
                                         @foreach($actualAssistanceItems as $item)
                                             <tr class="border-b border-slate-200">
@@ -1343,6 +1259,44 @@
                                                 <td class="p-2">{{ $item->jumlah ?: '-' }}</td>
                                                 <td class="p-2">Rp {{ number_format((float) $item->nominal, 0, ',', '.') }}</td>
                                                 <td class="p-2">{{ $item->tanggal_keluar?->format('d-m-Y') ?: '-' }}</td>
+                                                @unless($isSuperAdmin)
+                                                    <td class="min-w-40 space-y-2 p-2 align-top">
+                                                        <details class="rounded-lg border border-slate-200 p-2">
+                                                            <summary class="cursor-pointer text-sm font-semibold text-blue-800">Edit</summary>
+                                                            <form method="POST" action="{{ route('admin.programs.actual-assistance.update', [$program, $item]) }}" class="mt-3 space-y-2">
+                                                                @csrf
+                                                                @method('PUT')
+                                                                <label class="block text-xs font-semibold text-slate-700">Jenis
+                                                                    <select name="tipe" required class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
+                                                                        <option value="barang" @selected($item->tipe === 'barang')>Barang</option>
+                                                                        <option value="jasa" @selected($item->tipe === 'jasa')>Jasa</option>
+                                                                    </select>
+                                                                </label>
+                                                                <label class="block text-xs font-semibold text-slate-700">Rincian
+                                                                    <input name="nama_item" required maxlength="255" value="{{ $item->nama_item }}" class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
+                                                                </label>
+                                                                <label class="block text-xs font-semibold text-slate-700">Jumlah
+                                                                    <input name="jumlah" maxlength="100" value="{{ $item->jumlah }}" class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
+                                                                </label>
+                                                                <label class="block text-xs font-semibold text-slate-700">Nilai (Rp)
+                                                                    <input name="nominal" required inputmode="numeric" value="{{ number_format((float) $item->nominal, 0, ',', '.') }}" class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
+                                                                </label>
+                                                                <label class="block text-xs font-semibold text-slate-700">Tanggal keluar
+                                                                    <input type="date" name="tanggal_keluar" value="{{ $item->tanggal_keluar?->format('Y-m-d') }}" class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
+                                                                </label>
+                                                                <label class="block text-xs font-semibold text-slate-700">Keterangan
+                                                                    <input name="keterangan" maxlength="1000" value="{{ $item->keterangan }}" class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm">
+                                                                </label>
+                                                                <button type="submit" class="rounded-lg bg-blue-900 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800">Simpan</button>
+                                                            </form>
+                                                        </details>
+                                                        <form method="POST" action="{{ route('admin.programs.actual-assistance.destroy', [$program, $item]) }}" onsubmit="return confirm('Hapus rincian realisasi ini? Total realisasi program akan dihitung ulang.')">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Hapus</button>
+                                                        </form>
+                                                    </td>
+                                                @endunless
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -1350,6 +1304,38 @@
                             </div>
                         @endif
                     @endif
+                    @unless($isSuperAdmin)
+                        <details class="mb-5 rounded-xl border border-blue-200 bg-blue-50 p-4">
+                            <summary class="cursor-pointer font-semibold text-blue-900">+ Tambah Realisasi Barang / Jasa</summary>
+                            <form method="POST" action="{{ route('admin.programs.actual-assistance.store', $program) }}" class="mt-4 grid gap-3 sm:grid-cols-2">
+                                @csrf
+                                <label class="block text-sm font-semibold text-slate-700">Jenis realisasi
+                                    <select name="tipe" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal">
+                                        <option value="barang">Barang</option>
+                                        <option value="jasa">Jasa</option>
+                                    </select>
+                                </label>
+                                <label class="block text-sm font-semibold text-slate-700">Nama rincian
+                                    <input name="nama_item" required maxlength="255" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal">
+                                </label>
+                                <label class="block text-sm font-semibold text-slate-700">Jumlah
+                                    <input name="jumlah" maxlength="100" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal">
+                                </label>
+                                <label class="block text-sm font-semibold text-slate-700">Nilai keluar (Rp)
+                                    <input name="nominal" required inputmode="numeric" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal">
+                                </label>
+                                <label class="block text-sm font-semibold text-slate-700">Tanggal keluar
+                                    <input type="date" name="tanggal_keluar" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal">
+                                </label>
+                                <label class="block text-sm font-semibold text-slate-700">Keterangan
+                                    <input name="keterangan" maxlength="1000" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 font-normal">
+                                </label>
+                                <div class="sm:col-span-2">
+                                    <button type="submit" class="rounded-lg bg-blue-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800">Simpan Realisasi</button>
+                                </div>
+                            </form>
+                        </details>
+                    @endunless
                     @if(! $isSuperAdmin && in_array($program->status, ['pelaksanaan', 'kasbon_disetujui', 'revisi_laporan_akhir'], true))
                     @php
                         $report = $documents->firstWhere('document_type', 'laporan_akhir');
@@ -1360,17 +1346,14 @@
                     <form id="final-report-form" method="POST" enctype="multipart/form-data" action="{{ route('admin.programs.laporan-akhir.store', $program) }}">
                         @csrf
                         <div class="program-field"><label for="nama-program-laporan">Nama Program <span aria-hidden="true">*</span></label><input id="nama-program-laporan" name="nama_program_laporan" required value="{{ old('nama_program_laporan', $program->nama_program_laporan ?: $program->nama_program) }}"></div>
-                        <div class="program-field"><label for="nilai-program-realisasi">Total Realisasi Program (Uang Real + Nilai Valuasi) (Rp)</label><input id="nilai-program-realisasi" type="text" name="nilai_program_realisasi" readonly data-rupiah-input data-total-realization value="{{ $money(old('nilai_program_realisasi', $stage5Financials['total_realization'])) }}"></div>
+                        <div class="program-field"><label for="nilai-program-realisasi">Total Realisasi Program (Realisasi (Dana TJSL) + Realisasi (Valuasi)) (Rp)</label><input id="nilai-program-realisasi" type="text" name="nilai_program_realisasi" readonly data-rupiah-input data-total-realization value="{{ $money(old('nilai_program_realisasi', $stage5Financials['total_realization'])) }}"></div>
                         <section class="my-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5" aria-labelledby="actual-assistance-heading">
                             <h3 id="actual-assistance-heading" class="mb-4 text-lg font-bold text-slate-900">Realisasi Bantuan Tunai, Barang, dan Jasa</h3>
                             <div class="program-field">
-                                <label for="realisasi-bantuan-uang-tunai">Uang Real — Bantuan Uang Tunai Tersalurkan (Rp)</label>
+                                <label for="realisasi-bantuan-uang-tunai">Realisasi (Dana TJSL) — Bantuan Uang Tunai Tersalurkan (Rp)</label>
                                 <input id="realisasi-bantuan-uang-tunai" type="text" inputmode="numeric" data-rupiah-input name="realisasi_bantuan_uang_tunai" value="{{ $money(old('realisasi_bantuan_uang_tunai', $program->realisasi_bantuan_uang_tunai)) }}">
                             </div>
-                            <div class="program-field">
-                                <label for="nilai-uang-barang-bekas">Nilai Uang Barang Bekas (Rp)</label>
-                                <input id="nilai-uang-barang-bekas" type="text" inputmode="numeric" data-rupiah-input name="nilai_uang_barang_bekas" value="{{ $money(old('nilai_uang_barang_bekas', $program->nilai_uang_barang_bekas)) }}">
-                            </div>
+                            <input type="hidden" name="nilai_uang_barang_bekas" value="{{ old('nilai_uang_barang_bekas', $program->nilai_uang_barang_bekas) }}">
                             @foreach(['barang' => ['label' => 'Bantuan Barang Keluar', 'rows' => $actualGoodsRows], 'jasa' => ['label' => 'Bantuan Jasa Keluar', 'rows' => $actualServiceRows]] as $type => $assistanceGroup)
                                 <div class="mt-5">
                                     <h4 class="mb-3 font-semibold text-slate-800">{{ $assistanceGroup['label'] }}</h4>
@@ -1536,7 +1519,7 @@
                 </section>
             @endif
 
-        @if($isSuperAdmin || ! $editable || ($program->exists && ! in_array($program->status, ['draft', 'revisi'], true)))
+        @if($isSuperAdmin)
             <a class="program-blue" href="{{ route($routePrefix.'.programs.index') }}">Kembali ke Overview</a>
         @endif
     </main>
@@ -1773,23 +1756,6 @@
             `;
             list.appendChild(row);
         }));
-        const tpbAllocationList = document.querySelector('[data-tpb-allocation-list]');
-        const tpbAllocationTemplate = document.querySelector('[data-tpb-allocation-template]');
-        let nextTpbAllocationIndex = tpbAllocationList?.querySelectorAll('[data-tpb-allocation-row]').length || 0;
-        document.querySelector('[data-add-tpb-allocation]')?.addEventListener('click', () => {
-            if (!tpbAllocationList || !tpbAllocationTemplate) return;
-            const fragment = tpbAllocationTemplate.content.cloneNode(true);
-            fragment.querySelectorAll('[data-allocation-field]').forEach((input) => {
-                input.name = `allocations[${nextTpbAllocationIndex}][${input.dataset.allocationField}]`;
-            });
-            nextTpbAllocationIndex++;
-            tpbAllocationList.appendChild(fragment);
-        });
-        tpbAllocationList?.addEventListener('click', (event) => {
-            if (event.target.closest('[data-remove-tpb-allocation]')) {
-                event.target.closest('[data-tpb-allocation-row]').remove();
-            }
-        });
         document.querySelectorAll('[data-item-list]').forEach((list) => list.addEventListener('click', (event) => {
             if (event.target.closest('[data-remove-item]')) {
                 event.target.closest('.program-item-row').remove();
@@ -1797,20 +1763,106 @@
         }));
         const formatRupiah = (value) => `Rp ${new Intl.NumberFormat('id-ID').format(Math.round(Number(value) || 0))}`;
         const parseRupiah = (value) => Number(String(value || '').replace(/\D/g, '')) || 0;
-        const tpbBudgetSelect = document.querySelector('[data-tpb-budget-select]');
-        const tpbRemainingField = document.querySelector('[data-tpb-remaining]');
-        const tpbRemainingDisplay = document.getElementById('sisa-anggaran-display');
-        const updateTpbRemaining = () => {
-            if (!tpbBudgetSelect || !tpbRemainingField) return;
-            const option = tpbBudgetSelect.selectedOptions[0];
-            const pagu = Number(option?.dataset.pagu || 0);
-            const realized = Number(option?.dataset.realisasi || 0);
-            const remaining = Math.max(0, Math.round(pagu - realized));
-            tpbRemainingField.value = String(remaining);
-            if (tpbRemainingDisplay) tpbRemainingDisplay.value = formatRupiah(remaining);
-        };
-        tpbBudgetSelect?.addEventListener('change', updateTpbRemaining);
-        updateTpbRemaining();
+        document.querySelectorAll('[data-program-work-dropdown]').forEach((programKerjaDropdown) => {
+            const programKerjaId = programKerjaDropdown.querySelector('[data-program-work-id]');
+            const programKerjaTrigger = programKerjaDropdown.querySelector('[data-program-work-trigger]');
+            const programKerjaLabel = programKerjaDropdown.querySelector('[data-program-work-label]');
+            const programKerjaMenu = programKerjaDropdown.querySelector('[data-program-work-menu]');
+            const programKerjaSearch = programKerjaDropdown.querySelector('[data-program-work-search]');
+            const programKerjaOptions = Array.from(programKerjaDropdown.querySelectorAll('[data-program-work-option]'));
+            const programKerjaEmpty = programKerjaDropdown.querySelector('[data-program-work-empty]');
+            const programKerjaSummary = programKerjaDropdown.querySelector('[data-program-work-summary]');
+            const closeProgramKerjaMenu = () => {
+                programKerjaMenu.hidden = true;
+                programKerjaMenu.classList.add('hidden');
+                programKerjaTrigger.setAttribute('aria-expanded', 'false');
+            };
+            const filterProgramKerjaOptions = () => {
+                const query = programKerjaSearch.value.trim().toLocaleLowerCase();
+                let visibleCount = 0;
+                programKerjaOptions.forEach((option) => {
+                    const matches = option.dataset.label.toLocaleLowerCase().includes(query);
+                    option.hidden = !matches;
+                    if (matches) visibleCount++;
+                });
+                programKerjaEmpty.hidden = visibleCount > 0;
+            };
+            const updateProgramKerjaSummary = (option) => {
+                if (!option) {
+                    programKerjaSummary.hidden = true;
+                    return;
+                }
+
+                const { dataset } = option;
+                const rka = Number(dataset.rka || 0);
+                const realized = Number(dataset.realized || 0);
+                const remaining = rka - realized;
+                const setText = (selector, value) => {
+                    programKerjaSummary.querySelector(selector).textContent = value || '—';
+                };
+
+                programKerjaSummary.hidden = false;
+                setText('[data-program-work-pillar]', dataset.pilar);
+                setText('[data-program-work-tpb]', `${dataset.tpbNumber} — ${dataset.tpbName}`);
+                setText('[data-program-work-classification]', dataset.classification);
+                setText('[data-program-work-priority]', dataset.priority);
+                setText('[data-program-work-csv]', dataset.csv);
+                setText('[data-program-work-featured]', dataset.featured);
+                setText('[data-program-work-rka]', formatRupiah(rka));
+                setText('[data-program-work-realized]', formatRupiah(realized));
+                const remainingElement = programKerjaSummary.querySelector('[data-program-work-remaining]');
+                remainingElement.textContent = formatRupiah(remaining);
+                remainingElement.classList.toggle('text-emerald-700', remaining >= 0);
+                remainingElement.classList.toggle('text-rose-700', remaining < 0);
+            };
+            const selectProgramKerja = (option) => {
+                programKerjaId.value = option.dataset.programWorkId;
+                programKerjaLabel.textContent = option.dataset.label;
+                programKerjaOptions.forEach((item) => {
+                    const selected = item === option;
+                    item.setAttribute('aria-selected', String(selected));
+                    item.classList.toggle('bg-blue-50', selected);
+                    item.classList.toggle('text-blue-900', selected);
+                });
+                updateProgramKerjaSummary(option);
+                closeProgramKerjaMenu();
+                programKerjaSearch.value = '';
+                filterProgramKerjaOptions();
+                programKerjaTrigger.focus();
+            };
+            programKerjaTrigger.addEventListener('click', () => {
+                if (!programKerjaMenu.hidden) {
+                    closeProgramKerjaMenu();
+                    return;
+                }
+                programKerjaMenu.hidden = false;
+                programKerjaMenu.classList.remove('hidden');
+                programKerjaTrigger.setAttribute('aria-expanded', 'true');
+                programKerjaSearch.value = '';
+                filterProgramKerjaOptions();
+                programKerjaSearch.focus();
+            });
+            programKerjaSearch.addEventListener('input', filterProgramKerjaOptions);
+            programKerjaOptions.forEach((option) => option.addEventListener('click', () => selectProgramKerja(option)));
+            programKerjaDropdown.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && !programKerjaMenu.hidden) {
+                    closeProgramKerjaMenu();
+                    programKerjaTrigger.focus();
+                }
+                if (event.key === 'ArrowDown' && event.target === programKerjaSearch) {
+                    event.preventDefault();
+                    programKerjaOptions.find((option) => !option.hidden)?.focus();
+                }
+            });
+            document.addEventListener('click', (event) => {
+                if (!programKerjaDropdown.contains(event.target)) {
+                    closeProgramKerjaMenu();
+                }
+            });
+
+            const initialProgramKerja = programKerjaOptions.find((option) => option.dataset.programWorkId === programKerjaId.value);
+            updateProgramKerjaSummary(initialProgramKerja || null);
+        });
         document.querySelectorAll('button[name="action"]').forEach((button) => button.addEventListener('click', () => {
             submitAttempted = button.value === 'submit';
             document.querySelectorAll('[data-required-for-submit]').forEach((input) => {

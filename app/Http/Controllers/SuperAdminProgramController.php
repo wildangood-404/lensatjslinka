@@ -7,8 +7,8 @@ use App\Models\Pillar;
 use App\Models\Program;
 use App\Models\ProgramDocument;
 use App\Models\ProgramLog;
-use App\Models\ProgramPillarHistory;
 use App\Models\StatusLog;
+use App\Services\ProgramKerjaRkaSummary;
 use App\Services\ProgramDocumentResponses;
 use App\Support\TjslSubmissionStatusFilter;
 use Illuminate\Http\RedirectResponse;
@@ -41,8 +41,8 @@ class SuperAdminProgramController extends Controller
     public function show(Program $program): View
     {
         return view('admin.programs.form', [
-            'program' => $program->load('pillar', 'documents', 'photos', 'tujuan', 'assistanceItems', 'actualAssistanceItems', 'verificationVendors', 'creator', 'logs.changer', 'pillarHistories'),
-            'pillars' => Pillar::all(),
+            'program' => $program->load('pillar', 'programKerjaRka', 'documents', 'photos', 'tujuan', 'assistanceItems', 'actualAssistanceItems', 'verificationVendors', 'creator', 'logs.changer', 'pillarHistories'),
+            'programKerjaRows' => app(ProgramKerjaRkaSummary::class)->all(),
             'editable' => false,
             'routePrefix' => 'superadmin',
             'superAdminView' => true,
@@ -58,7 +58,7 @@ class SuperAdminProgramController extends Controller
             'approve' => 'proposal_approve',
             'revise' => 'revisi',
             'reject' => 'ditolak',
-        ], 'Review Pengajuan Proposal Program', true);
+        ], 'Review Pengajuan Proposal Program');
     }
 
     public function reviewTahap2(Request $request, Program $program): RedirectResponse
@@ -70,7 +70,7 @@ class SuperAdminProgramController extends Controller
             'approve' => 'survei_disetujui',
             'revise' => 'perbaikan',
             'reject' => 'ditolak',
-        ], 'Review Verifikasi Program', true);
+        ], 'Review Verifikasi Program');
     }
 
     public function reviewLaporanAkhir(Request $request, Program $program): RedirectResponse
@@ -94,41 +94,19 @@ class SuperAdminProgramController extends Controller
         string $expectedStatus,
         array $transitions,
         string $label,
-        bool $allowPillarChange = false,
     ): RedirectResponse
     {
         abort_unless($program->status === $expectedStatus && ! $program->is_archived, 422);
-        $rules = [
+        $data = $request->validate([
             'decision' => ['required', 'in:'.implode(',', array_keys($transitions))],
             'catatan' => ['required_if:decision,revise,reject', 'nullable', 'string', 'min:5'],
-        ];
-        if ($allowPillarChange) {
-            $rules['pillar_id'] = ['nullable', 'integer', 'exists:pillars,id'];
-        }
-        $data = $request->validate($rules);
+        ]);
 
         $from = $program->status;
         $to = $transitions[$data['decision']];
         $note = $data['catatan'] ?? null;
-        $newPillar = $data['decision'] === 'approve' && isset($data['pillar_id'])
-            ? Pillar::findOrFail($data['pillar_id'])
-            : null;
-        DB::transaction(function () use ($request, $program, $from, $to, $note, $label, $newPillar): void {
-            if ($newPillar && $newPillar->id !== $program->pillar_id) {
-                ProgramPillarHistory::create([
-                    'program_id' => $program->id,
-                    'from_pillar_id' => $program->pillar_id,
-                    'to_pillar_id' => $newPillar->id,
-                    'changed_by' => $request->user()->id,
-                    'reason' => "Pilar diubah saat {$label}.",
-                ]);
-            }
+        DB::transaction(function () use ($request, $program, $from, $to, $note, $label): void {
             $program->update([
-                ...($newPillar ? [
-                    'pillar_id' => $newPillar->id,
-                    'kategori_program' => $newPillar->name,
-                    'pilar_verifikasi' => $newPillar->name,
-                ] : []),
                 'status' => $to,
                 'catatan_terakhir' => $note,
                 'rejected_reason' => $to === 'ditolak' ? $note : null,

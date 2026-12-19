@@ -122,7 +122,7 @@ class PumkMitraChanges
                 $financialFields = [
                     'tanggal_pencairan', 'tahun_pencairan', 'mulai_angsuran', 'selesai_angsuran',
                     'pinjaman_pokok', 'persen_bunga', 'pinjaman_bunga', 'nilai_angsuran_bulanan',
-                    'kolektibilitas', 'sisa_pokok', 'sisa_bunga', 'total_sisa', 'denda', 'status_pinjaman',
+                    'kolektibilitas', 'sisa_pokok', 'sisa_bunga', 'total_sisa', 'denda', 'status_pinjaman', 'status_reschedule',
                 ];
                 if ($archiveEdit) {
                     $request->validate(array_fill_keys($financialFields, ['prohibited']) + [

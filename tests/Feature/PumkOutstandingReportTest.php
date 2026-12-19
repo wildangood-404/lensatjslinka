@@ -81,6 +81,44 @@ class PumkOutstandingReportTest extends TestCase
             && $total['principal'] === '2860.00');
     }
 
+    public function test_internal_and_bri_outstanding_reports_share_the_admin_shell_and_activate_their_sidebar_links(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $programStatus = $this->get(route('admin.programs.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('class="admin-shell min-h-screen bg-[#f5f5f5]"', $programStatus);
+
+        $internalReport = $this->get(route('pumk-admin.umkm-binaan.report-outstanding'))
+            ->assertOk()
+            ->assertSee('aria-label="Notifikasi"', false)
+            ->assertSee('aria-label="Profil"', false)
+            ->assertSee('Hi,')
+            ->assertDontSee('Monitoring Tahunan');
+        $internalContent = $internalReport->getContent();
+        $this->assertStringContainsString('class="admin-shell min-h-screen bg-[#f5f5f5]"', $internalContent);
+        $this->assertStringContainsString('id="pumk-internal-menu"', $internalContent);
+        $this->assertStringContainsString(
+            'href="'.route('pumk-admin.umkm-binaan.report-outstanding').'" class="sidebar-submenu-link flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors hover:bg-slate-50 is-active"',
+            $internalContent,
+        );
+        $this->assertStringNotContainsString('data-pumk-shell', $internalContent);
+
+        $briReport = $this->get(route('pumk-admin.umkm-binaan-bri.report-outstanding'))
+            ->assertOk()
+            ->assertSee('aria-label="Notifikasi"', false)
+            ->assertSee('aria-label="Profil"', false)
+            ->assertSee('Hi,')
+            ->assertDontSee('Monitoring Tahunan');
+        $briContent = $briReport->getContent();
+        $this->assertStringContainsString('class="admin-shell min-h-screen bg-[#f5f5f5]"', $briContent);
+        $this->assertStringContainsString('id="pumk-bri-menu"', $briContent);
+        $this->assertStringContainsString(
+            'href="'.route('pumk-admin.umkm-binaan-bri.report-outstanding').'" class="sidebar-submenu-link flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors hover:bg-slate-50 is-active"',
+            $briContent,
+        );
+        $this->assertStringNotContainsString('data-pumk-shell', $briContent);
+    }
+
     public function test_internal_report_shows_reschedule_summary_and_distinct_partner_details(): void
     {
         $this->actingAs($this->pumkAdmin(), 'admin');
@@ -91,6 +129,9 @@ class PumkOutstandingReportTest extends TestCase
         $once = $this->mitra('Mitra Reschedule Satu', $region, $sector);
         $twice = $this->mitra('Mitra Reschedule Dua', $region, $sector);
         $multiple = $this->mitra('Mitra Reschedule Tiga', $region, $sector);
+        $nameDetected = $this->mitra('Mitra Reschedulling ke 1', $region, $sector);
+        $reconditioningName = $this->mitra('Mitra Reconditioning', $region, $sector);
+        $reconditioningStatus = $this->mitra('Mitra Restrukturisasi Khusus', $region, $sector);
 
         $this->loan($normal, 0);
         $this->loan($once, 0)->forceFill(['reschedule_ke1' => 'SPG-001'])->save();
@@ -103,29 +144,102 @@ class PumkOutstandingReportTest extends TestCase
             'reschedule_ke2' => 'SPG-005',
             'reschedule_ke3' => 'SPG-006',
         ])->save();
+        $this->loan($nameDetected, 0);
+        $this->loan($reconditioningName, 0);
+        $this->loan($reconditioningStatus, 0)->forceFill(['status_reschedule' => 'reconditioning'])->save();
 
         $this->get(route('pumk-admin.umkm-binaan.report-outstanding'))
             ->assertOk()
             ->assertSee('Rekapitulasi Reschedule UMKM')
             ->assertSee('Rincian Status Reschedule per Mitra')
-            ->assertSee('Tidak Reschedule / Normal')
-            ->assertSee('Reschedule 3x atau lebih')
+            ->assertSee('Normal')
+            ->assertSee('Reschedule 3')
+            ->assertSee('Reconditioning')
+            ->assertDontSee('Tidak Reschedule / Normal')
+            ->assertSee('grid-template-columns:repeat(5,minmax(0,1fr))', false)
             ->assertViewHas('rescheduleRows', function (array $rows): bool {
-                return count($rows) === 5
-                    && array_column($rows, 'mitra_count') === [1, 1, 1, 1, 4]
-                    && array_column($rows, 'loan_total') === ['1000.00', '1000.00', '1000.00', '1000.00', '4000.00']
-                    && array_column($rows, 'outstanding_total') === ['720.00', '720.00', '720.00', '720.00', '2880.00']
-                    && array_column($rows, 'percentage') === [25.0, 25.0, 25.0, 25.0, 100.0]
-                    && $rows[4]['is_total'];
+                return count($rows) === 6
+                    && array_column($rows, 'label') === ['Normal', 'Reschedule 1', 'Reschedule 2', 'Reschedule 3', 'Reconditioning', 'Total']
+                    && array_column($rows, 'mitra_count') === [1, 2, 1, 1, 2, 7]
+                    && array_column($rows, 'loan_total') === ['1000.00', '2000.00', '1000.00', '1000.00', '2000.00', '7000.00']
+                    && array_column($rows, 'outstanding_total') === ['720.00', '1440.00', '720.00', '720.00', '1440.00', '5040.00']
+                    && array_column($rows, 'percentage') === [14.3, 28.6, 14.3, 14.3, 28.6, 100.0]
+                    && $rows[5]['is_total'];
             })
+            ->assertViewHas('rescheduleSummary', [
+                'normal' => 1,
+                'once' => 2,
+                'twice' => 1,
+                'three_or_more' => 1,
+                'reconditioning' => 2,
+            ])
             ->assertViewHas('partnerRows', function (array $rows): bool {
                 $multiple = collect($rows)->firstWhere('nama_mitra', 'Mitra Reschedule Tiga');
+                $nameDetected = collect($rows)->firstWhere('nama_mitra', 'Mitra Reschedulling ke 1');
+                $reconditioning = collect($rows)->firstWhere('nama_mitra', 'Mitra Reconditioning');
 
-                return count($rows) === 4
-                    && $multiple['reschedule_label'] === 'Reschedule 3x atau lebih'
+                return count($rows) === 7
+                    && $multiple['reschedule_label'] === 'Reschedule 3'
+                    && $nameDetected['reschedule_label'] === 'Reschedule 1'
+                    && $reconditioning['reschedule_label'] === 'Reconditioning'
                     && $multiple['loan_total'] === '1000.00'
                     && $multiple['outstanding_total'] === '720.00';
             });
+    }
+
+    public function test_mitra_list_filters_by_the_five_reschedule_statuses(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $region = PumkWilayah::create(['nama' => 'Wilayah Status', 'slug' => 'wilayah-status']);
+        $sector = PumkSektorUsaha::create(['nama' => 'Sektor Status', 'slug' => 'sektor-status']);
+        $normal = $this->mitra('Mitra Normal Filter', $region, $sector);
+        $once = $this->mitra('Mitra Reschedulling ke 1 Filter', $region, $sector);
+        $twice = $this->mitra('Mitra Dua Filter', $region, $sector);
+        $three = $this->mitra('Mitra Tiga Filter', $region, $sector);
+        $reconditioningName = $this->mitra('Mitra Reconditioning Filter', $region, $sector);
+        $reconditioningStatus = $this->mitra('Mitra Kondisi Khusus Filter', $region, $sector);
+
+        $this->loan($normal, 0);
+        $this->loan($once, 0);
+        $this->loan($twice, 0)->forceFill([
+            'reschedule_ke1' => 'RS-1',
+            'reschedule_ke2' => 'RS-2',
+        ])->save();
+        $this->loan($three, 0)->forceFill([
+            'reschedule_ke1' => 'RS-1',
+            'reschedule_ke2' => 'RS-2',
+            'reschedule_ke3' => 'RS-3',
+        ])->save();
+        $this->loan($reconditioningName, 0);
+        $this->loan($reconditioningStatus, 0)->forceFill(['status_reschedule' => 'reconditioning'])->save();
+
+        $expectedNames = [
+            'normal' => 'Mitra Normal Filter',
+            'reschedule_1' => 'Mitra Reschedulling ke 1 Filter',
+            'reschedule_2' => 'Mitra Dua Filter',
+            'reschedule_3' => 'Mitra Tiga Filter',
+            'reconditioning' => ['Mitra Reconditioning Filter', 'Mitra Kondisi Khusus Filter'],
+        ];
+        $allNames = [
+            'Mitra Normal Filter',
+            'Mitra Reschedulling ke 1 Filter',
+            'Mitra Dua Filter',
+            'Mitra Tiga Filter',
+            'Mitra Reconditioning Filter',
+            'Mitra Kondisi Khusus Filter',
+        ];
+        foreach ($expectedNames as $status => $names) {
+            $names = (array) $names;
+            $response = $this->get(route('pumk-admin.umkm-binaan.index', ['status_reschedule' => $status]))
+                ->assertOk();
+            foreach ($names as $name) {
+                $response->assertSee($name);
+            }
+            foreach (array_diff($allNames, $names) as $otherName) {
+                $response->assertDontSee($otherName);
+            }
+        }
     }
 
     public function test_bri_report_uses_latest_snapshot_period_and_aggregates_tables_without_reschedule(): void
@@ -283,17 +397,35 @@ class PumkOutstandingReportTest extends TestCase
         $newListUrl = route('pumk-admin.umkm-binaan.index');
         $profileUrl = route('pumk-admin.umkm-binaan.show', $mitra);
 
-        $this->get($newListUrl)
+        $listResponse = $this->get($newListUrl)
             ->assertOk()
             ->assertSee('images/logo/inka.png')
             ->assertDontSee('images/logo/Logo BRI.png')
             ->assertSee('Daftar UMKM Binaan')
-            ->assertSee('+ Tambah Mitra Binaan')
+            ->assertSee('Tambah UMKM Binaan')
             ->assertSee('href="'.route('pumk-admin.mitra.create').'"', false)
+            ->assertSee('class="pumk-action-toolbar"', false)
+            ->assertSee('class="pumk-action-button pumk-action-button-primary"', false)
             ->assertSee('placeholder="Cari wilayah mitra"', false)
             ->assertSee('grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4')
             ->assertSee('placeholder="Masukkan nama mitra"', false)
             ->assertSee('href="'.$profileUrl.'"', false);
+        $listContent = $listResponse->getContent();
+        $this->assertLessThan(
+            strpos($listContent, 'class="pumk-action-toolbar"'),
+            strpos($listContent, 'aria-label="Logo kemitraan"'),
+        );
+
+        $createResponse = $this->get(route('pumk-admin.mitra.create'))
+            ->assertOk()
+            ->assertSee('Tambah UMKM Binaan')
+            ->assertSee('Kembali ke daftar')
+            ->assertSee('class="pumk-action-toolbar"', false);
+        $createContent = $createResponse->getContent();
+        $this->assertLessThan(
+            strpos($createContent, 'class="pumk-action-toolbar"'),
+            strpos($createContent, 'aria-label="Logo kemitraan"'),
+        );
         $this->get($profileUrl)
             ->assertOk()
             ->assertSee('images/logo/inka.png')

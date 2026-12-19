@@ -78,12 +78,14 @@ class Program extends Model
     protected $fillable = [
         'slug',
         'pillar_id',
+        'program_kerja_id',
         'jenis_kerjasama',
         'tipe_kerjasama',
         'jenis_pengajuan',
         'nama_mitra',
         'no_surat',
         'tanggal_surat',
+        'jenis_cid',
         'kategori_program',
         'nama_program',
         'deskripsi_program',
@@ -184,6 +186,11 @@ class Program extends Model
     public function pillar(): BelongsTo
     {
         return $this->belongsTo(Pillar::class);
+    }
+
+    public function programKerjaRka(): BelongsTo
+    {
+        return $this->belongsTo(ProgramKerjaRka::class, 'program_kerja_id');
     }
 
     public function tpbDashboard(): BelongsTo

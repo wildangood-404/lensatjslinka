@@ -1,7 +1,7 @@
 @php
     $isSuperAdminView = request()->routeIs('superadmin.*');
 @endphp
-<x-dynamic-component :component="$isSuperAdminView ? 'layouts.admin' : 'layouts.pumk-admin'" :title="$pageTitle">
+<x-layouts.admin :title="$pageTitle">
     @include('pumk-admin.partials.module-styles')
     @if($isSuperAdminView)
         @include('pumk-admin.partials.superadmin-readonly-styles')
@@ -25,7 +25,7 @@
         .outstanding-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:24px}
         .outstanding-header-logos{display:flex;justify-content:flex-end}
         .outstanding-section{margin-top:24px;overflow:hidden}
-        .outstanding-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+        .outstanding-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
         .outstanding-kpi{min-width:0;border:1px solid #e2e8f0;border-radius:16px;background:#fff;padding:17px;box-shadow:0 2px 6px rgba(15,23,42,.06)}
         .outstanding-kpi span{display:block;color:#64748b;font-size:12px;font-weight:600}
         .outstanding-kpi strong{display:block;margin-top:8px;color:#0f172a;font-size:24px;font-weight:800}
@@ -50,12 +50,15 @@
         .quality-badge.is-bermasalah{border:1px solid #7f1d1d;background:#7f1d1d;color:#fff}
         .reschedule-badge{display:inline-flex;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;white-space:nowrap}
         .reschedule-badge.is-normal{background:#f1f5f9;color:#475569}
-        .reschedule-badge.is-rescheduled{background:#dbeafe;color:#1d4ed8}
+        .reschedule-badge.is-reschedule-1{background:#dbeafe;color:#1d4ed8}
+        .reschedule-badge.is-reschedule-2{background:#fef3c7;color:#92400e}
+        .reschedule-badge.is-reschedule-3{background:#ffedd5;color:#c2410c}
+        .reschedule-badge.is-reconditioning{background:#ede9fe;color:#5b21b6}
         .reschedule-total-row td{font-weight:800}
         .outstanding-note{margin-top:16px;color:#64748b;font-size:13px}
-        @media(max-width:900px){.outstanding-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-        @media(max-width:700px){.outstanding-heading{flex-direction:column}.outstanding-header-logos{align-self:flex-end}.outstanding-kpis{grid-template-columns:1fr}}
-        @media print{@page{size:landscape;margin:10mm}.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.outstanding-print-button{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0!important;padding:0!important}.pumk-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:auto;box-shadow:none}.outstanding-table-wrap{overflow:visible!important}.outstanding-table{min-width:0!important;font-size:9px}.outstanding-table thead{display:table-header-group}.outstanding-table tr{break-inside:avoid}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+        @media(min-width:1024px){.outstanding-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}}
+        @media(max-width:700px){.outstanding-heading{flex-direction:column}.outstanding-header-logos{align-self:flex-end}}
+        @media print{@page{size:landscape;margin:10mm}.admin-header,.admin-sidebar,.admin-mobile-toggle,.admin-overlay,.outstanding-print-button{display:none!important}.admin-main{margin:0!important;padding:0!important}.admin-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:auto;box-shadow:none}.outstanding-table-wrap{overflow:visible!important}.outstanding-table{min-width:0!important;font-size:9px}.outstanding-table thead{display:table-header-group}.outstanding-table tr{break-inside:avoid}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
     </style>
 
     <div class="pumk-page">
@@ -71,10 +74,11 @@
 
         <section class="outstanding-kpis" aria-label="Ringkasan reschedule">
             @foreach([
-                ['UMKM di-reschedule', $rescheduleSummary['total']],
-                ['Reschedule 1x', $rescheduleSummary['once']],
-                ['Reschedule 2x', $rescheduleSummary['twice']],
-                ['Reschedule 3x atau lebih', $rescheduleSummary['three_or_more']],
+                ['Normal', $rescheduleSummary['normal']],
+                ['Reschedule 1', $rescheduleSummary['once']],
+                ['Reschedule 2', $rescheduleSummary['twice']],
+                ['Reschedule 3', $rescheduleSummary['three_or_more']],
+                ['Reconditioning', $rescheduleSummary['reconditioning']],
             ] as [$label, $count])
                 <article class="outstanding-kpi"><span>{{ $label }}</span><strong>{{ number_format($count, 0, ',', '.') }}</strong></article>
             @endforeach
@@ -129,8 +133,7 @@
                             <td>
                                 <span @class([
                                     'reschedule-badge',
-                                    'is-normal' => $row['reschedule_count'] === 0,
-                                    'is-rescheduled' => $row['reschedule_count'] > 0,
+                                    'is-'.$row['reschedule_status'],
                                 ])>{{ $row['reschedule_label'] }}</span>
                             </td>
                             <td class="number">{{ $formatRupiah($row['loan_total']) }}</td>
@@ -316,4 +319,4 @@
             <p class="outstanding-note">{{ number_format($unratedLoans, 0, ',', '.') }} pinjaman belum memiliki kualitas piutang yang dapat dinilai; saldo tetap disertakan pada rekap wilayah dan sektor.</p>
         @endif
     </div>
-</x-dynamic-component>
+</x-layouts.admin>

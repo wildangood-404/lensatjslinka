@@ -4,7 +4,9 @@ namespace App\Services\AdminTjsl;
 
 use App\Models\Pillar;
 use App\Models\Program;
+use App\Models\ProgramKerjaRka;
 use App\Models\TpbDashboard;
+use App\Services\Excel\ImportTemplateFormatter;
 use DateTimeInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +14,8 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
+use PhpOffice\PhpSpreadsheet\NamedRange;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -22,26 +26,42 @@ final class HistoricalProgramExcelImport
 {
     public const TEMPLATE_HEADERS = [
         'Nama Program',
-        'Deskripsi Program',
-        'Tanggal Program',
-        'Tipe Kerja Sama',
-        'Jenis Pengajuan',
-        'Kategori / Pilar',
-        'TPB',
-        'Program Prioritas',
-        'Jenis Bantuan',
-        'Rincian Barang / Jasa',
-        'Nilai Uang Real (Rp)',
-        'Nilai Valuasi (Rp)',
-        'Nilai Barang Bekas (Rp)',
-        'Nama Penerima Bantuan',
-        'Nomor Rekening Penerima',
-        'Status Akhir Program',
+        'Program Kerja',
+        'Tanggal Pelaksanaan',
+        'Penerima',
+        'Wilayah',
+        'Bantuan Uang',
+        'Jumlah Uang (Rp)',
+        'Barang',
+        'Nama Barang',
+        'Jasa',
+        'Nama Jasa',
+        'Realisasi (Dana TJSL) (Rp)',
+        'Realisasi (Dana Valuasi) (Rp)',
+        'Status Program',
     ];
 
     private const MAX_FILE_SIZE_KB = 10240;
 
     private const MAX_ROWS = 1000;
+
+    private const COLUMN_LABELS = [
+        'nama_program' => 'Nama Program',
+        'program_kerja' => 'Program Kerja',
+        'tanggal_program' => 'Tanggal Pelaksanaan',
+        'penerima' => 'Penerima',
+        'wilayah' => 'Wilayah',
+        'bantuan_uang' => 'Bantuan Uang',
+        'jumlah_uang_rp' => 'Jumlah Uang (Rp)',
+        'barang' => 'Barang',
+        'nama_barang' => 'Nama Barang',
+        'jasa' => 'Jasa',
+        'nama_jasa' => 'Nama Jasa',
+        'nilai_uang_real' => 'Realisasi (Dana TJSL) (Rp)',
+        'nilai_valuasi' => 'Realisasi (Dana Valuasi) (Rp)',
+        'nilai_barang_bekas' => 'Nilai Barang Bekas (Rp)',
+        'status' => 'Status Program',
+    ];
 
     public function template(): Spreadsheet
     {
@@ -49,24 +69,89 @@ final class HistoricalProgramExcelImport
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Input Program Lampau');
         $sheet->fromArray(self::TEMPLATE_HEADERS, null, 'A1');
-        $sheet->freezePane('A2');
-        $sheet->setAutoFilter('A1:P1');
-        $sheet->getStyle('A1:P1')->getFont()->setBold(true);
-        $sheet->getStyle('C2:C1001')->getNumberFormat()->setFormatCode('@');
-        $sheet->getStyle('N2:O1001')->getNumberFormat()->setFormatCode('@');
-        foreach ([
-            'A' => 28, 'B' => 40, 'C' => 16, 'D' => 18, 'E' => 28, 'F' => 24,
-            'G' => 18, 'H' => 18, 'I' => 30, 'J' => 40, 'K' => 22, 'L' => 22,
-            'M' => 24, 'N' => 28, 'O' => 26, 'P' => 28,
-        ] as $column => $width) {
-            $sheet->getColumnDimension($column)->setWidth($width);
+        ImportTemplateFormatter::styleDataSheet($sheet);
+        $sheet->getDataValidation('B2:B1001')
+            ->setType(DataValidation::TYPE_LIST)
+            ->setErrorStyle(DataValidation::STYLE_STOP)
+            ->setAllowBlank(false)
+            ->setShowInputMessage(true)
+            ->setShowErrorMessage(true)
+            ->setErrorTitle('Program Kerja tidak valid')
+            ->setError('Pilih Program Kerja dari daftar referensi.')
+            ->setPromptTitle('Program Kerja')
+            ->setPrompt('Pilih Program Kerja & RKA yang sesuai.')
+            ->setFormula1('=ProgramKerjaOptions');
+        foreach (['F2:F1001', 'H2:H1001', 'J2:J1001'] as $range) {
+            $sheet->getDataValidation($range)
+                ->setType(DataValidation::TYPE_LIST)
+                ->setErrorStyle(DataValidation::STYLE_STOP)
+                ->setAllowBlank(false)
+                ->setShowErrorMessage(true)
+                ->setErrorTitle('Pilihan tidak valid')
+                ->setError('Pilih Ya atau Tidak dari daftar.')
+                ->setFormula1('"Ya,Tidak"');
         }
+        $sheet->getDataValidation('N2:N1001')
+            ->setType(DataValidation::TYPE_LIST)
+            ->setErrorStyle(DataValidation::STYLE_STOP)
+            ->setAllowBlank(false)
+            ->setShowErrorMessage(true)
+            ->setErrorTitle('Status Program tidak valid')
+            ->setError('Pilih status akhir program dari daftar.')
+            ->setFormula1('"Selesai / Dilaksanakan,Berhenti"');
+        $sheet->getStyle('C2:C1001')->getNumberFormat()->setFormatCode('@');
+        $sheet->getStyle('G2:G1001')->getNumberFormat()->setFormatCode('0.##');
+        $sheet->getStyle('L2:M1001')->getNumberFormat()->setFormatCode('0.##');
+        ImportTemplateFormatter::addGuideSheet($spreadsheet, [
+            ['Format file', 'Gunakan .xlsx atau .xls, maksimal 10 MB dan 1.000 baris. Jangan mengubah urutan atau nama header pada baris pertama.'],
+            ['Program Kerja', 'Pilih program dari dropdown atau salin format [Nama Program Kerja] [TPB n] dari sheet Daftar Program Kerja. Pilar, TPB, CID / NON CID / PUMK, dan prioritas diambil otomatis dari data Program Kerja & RKA.'],
+            ['Urutan 14 kolom', '1. Nama Program; 2. Program Kerja; 3. Tanggal Pelaksanaan; 4. Penerima; 5. Wilayah; 6. Bantuan Uang; 7. Jumlah Uang (Rp); 8. Barang; 9. Nama Barang; 10. Jasa; 11. Nama Jasa; 12. Realisasi (Dana TJSL) (Rp); 13. Realisasi (Dana Valuasi) (Rp); 14. Status Program.'],
+            ['Kolom wajib', 'Nama Program, Program Kerja, Tanggal Pelaksanaan, Penerima, Wilayah, Bantuan Uang, Barang, Jasa, dan Status Program. Bantuan Uang, Barang, dan Jasa wajib dipilih Ya atau Tidak.'],
+            ['Kolom opsional dan bersyarat', 'Jumlah Uang (Rp) wajib diisi jika Bantuan Uang = Ya; kosongkan atau isi 0 jika Tidak. Nama Barang wajib diisi jika Barang = Ya; Nama Jasa wajib diisi jika Jasa = Ya.'],
+            ['Wilayah', 'Isi nama wilayah secara konsisten, contoh: Kota Madiun, Kab. Madiun, Banyuwangi.'],
+            ['Tanggal dan nominal', 'Tanggal Pelaksanaan menggunakan YYYY-MM-DD, contoh 2025-03-15. Jumlah Uang dan kedua kolom Realisasi harus berupa angka murni tanpa simbol Rp atau pemisah ribuan; kolom Realisasi yang kosong dihitung 0. Jumlah Uang adalah nominal bantuan tunai, sedangkan Realisasi (Dana TJSL) adalah total dana TJSL yang direalisasikan dan dihitung di grafik serta report.'],
+            ['Nama Barang dan Nama Jasa', 'Jika beberapa item, pisahkan dengan koma. Contoh barang: Laptop, Printer, Meja Kerja. Contoh jasa: Pelatihan Digital Marketing, Pendampingan Sertifikasi.'],
+            ['Status Program', 'Pilih Selesai / Dilaksanakan atau Berhenti.'],
+            ['Contoh pengisian', 'Program Sehat Historis | Program Kerja Kesehatan [TPB 3] | 2025-03-15 | Sekolah Penerima | Kota Madiun | Ya | 1000000 | Ya | Laptop, Printer | Ya | Pelatihan Digital Marketing | 1000000 | 520000 | Selesai / Dilaksanakan'],
+        ]);
+        $programKerjaSheet = $spreadsheet->createSheet();
+        $programKerjaSheet->setTitle('Daftar Program Kerja');
+        $programKerjaSheet->fromArray([
+            'Program Kerja',
+            'Tahun',
+            'Pilar',
+            'TPB',
+            'CID / NON CID / PUMK',
+            'Prioritas Bidang',
+        ], null, 'A1');
+        $programKerjaRows = ProgramKerjaRka::query()
+            ->orderBy('tahun')
+            ->orderBy('no_tpb')
+            ->orderBy('nama_program_kerja')
+            ->get();
+        foreach ($programKerjaRows as $index => $programKerja) {
+            $programKerjaSheet->fromArray([
+                $this->programKerjaOption($programKerja),
+                $programKerja->tahun,
+                $programKerja->pilar,
+                'TPB '.$programKerja->no_tpb.' — '.$programKerja->nama_tpb,
+                $programKerja->jenis_program,
+                $programKerja->prioritas_bidang,
+            ], null, 'A'.($index + 2));
+        }
+        $programKerjaSheet->freezePane('A2');
+        ImportTemplateFormatter::styleDataSheet($programKerjaSheet);
+        $spreadsheet->addNamedRange(new NamedRange(
+            'ProgramKerjaOptions',
+            $programKerjaSheet,
+            '$A$2:$A$'.max(2, $programKerjaRows->count() + 1),
+        ));
 
         return $spreadsheet;
     }
 
     /**
-     * @return array{imported:int,skipped:int,failed:int,rows:list<array{row:int,message:string}>}
+     * @return array{imported:int,skipped:int,failed:int,rows:list<array{row:int,program:string,status:string,column:?string,message:string}>}
      */
     public function import(UploadedFile $file, int $userId): array
     {
@@ -76,167 +161,234 @@ final class HistoricalProgramExcelImport
             $pillars[mb_strtolower(trim((string) $pillar->name))] = $pillar;
             $pillars[mb_strtolower(trim((string) $pillar->slug))] = $pillar;
         }
-        $tpbs = [];
+        $tpbCodes = [];
         foreach (TpbDashboard::query()->get() as $tpb) {
-            $tpbs[mb_strtolower(trim((string) $tpb->nomor_tpb))] = $tpb;
-            $tpbs[mb_strtolower(trim((string) $tpb->nama_tpb))] = $tpb;
+            $number = $this->normalizeTpbNumber((string) $tpb->nomor_tpb);
+            if ($number !== null) {
+                $isCanonicalCode = preg_match('/^TPB\s+[1-9]\d*$/i', trim((string) $tpb->nomor_tpb)) === 1;
+                if (! isset($tpbCodes[$number]) || $isCanonicalCode) {
+                    $tpbCodes[$number] = $tpb;
+                }
+            }
+
         }
+        $programKerjaRows = ProgramKerjaRka::query()
+            ->orderBy('tahun')
+            ->orderBy('no_tpb')
+            ->orderBy('nama_program_kerja')
+            ->get();
         $result = ['imported' => 0, 'skipped' => 0, 'failed' => 0, 'rows' => []];
 
         foreach ($sourceRows as $sourceRow) {
             $data = $this->mapRow($sourceRow['values']);
-            $pillar = $pillars[mb_strtolower(trim((string) ($sourceRow['values']['kategori_pilar'] ?? '')))] ?? null;
-            if ($pillar === null) {
-                $this->addRowMessage($result, $sourceRow['row'], 'Kategori / Pilar tidak dikenal; gunakan nama atau slug pilar yang terdaftar.');
-                $result['failed']++;
-
-                continue;
-            }
-
-            $tpb = $data['tpb'] === null
-                ? null
-                : ($tpbs[mb_strtolower(trim($data['tpb']))] ?? null);
-            if ($data['tpb'] !== null && $tpb === null) {
-                $this->addRowMessage($result, $sourceRow['row'], 'TPB tidak ditemukan; gunakan kode atau nama TPB yang terdaftar.');
-                $result['failed']++;
-
-                continue;
-            }
 
             $validation = Validator::make($data, [
                 'nama_program' => ['required', 'string', 'max:255'],
-                'deskripsi_program' => ['required', 'string', 'max:10000'],
+                'program_kerja' => ['required', 'string', 'max:600'],
                 'tanggal_program' => ['required', 'date_format:Y-m-d'],
-                'jenis_kerjasama' => ['required', 'in:pks,non_pks'],
-                'jenis_pengajuan' => ['required', 'in:proposal_tjsl,external_stakeholder'],
-                'is_program_prioritas' => ['required', 'boolean'],
-                'jenis_bantuan' => ['required', 'array', 'min:1'],
-                'jenis_bantuan.*' => ['required', 'in:uang_tunai,barang,jasa'],
+                'penerima' => ['required', 'string', 'max:255'],
+                'wilayah' => ['required', 'string', 'max:255'],
+                'bantuan_uang' => ['required', 'in:ya,tidak'],
+                'jumlah_uang' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
+                'barang' => ['required', 'in:ya,tidak'],
+                'nama_barang' => ['nullable', 'string', 'max:10000'],
+                'jasa' => ['required', 'in:ya,tidak'],
+                'nama_jasa' => ['nullable', 'string', 'max:10000'],
                 'nilai_uang_real' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
                 'nilai_valuasi' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
                 'nilai_barang_bekas' => ['nullable', 'numeric', 'min:0', 'max:9999999999999999.99'],
-                'nama_penerima' => ['nullable', 'string', 'max:255'],
-                'nomor_rekening' => ['nullable', 'string', 'max:100'],
                 'status' => ['required', 'in:selesai,berhenti'],
             ], [
-                'nama_program.required' => 'Nama Program wajib diisi.',
-                'deskripsi_program.required' => 'Deskripsi Program wajib diisi.',
-                'tanggal_program.date_format' => 'Tanggal Program harus menggunakan format YYYY-MM-DD.',
-                'jenis_kerjasama.in' => 'Tipe Kerja Sama harus PKS atau NON PKS.',
-                'jenis_pengajuan.in' => 'Jenis Pengajuan harus Proposal TJSL atau External (Stakeholder).',
-                'jenis_bantuan.*.in' => 'Jenis Bantuan hanya boleh Bantuan Uang Tunai, Barang, atau Jasa.',
-                'nilai_uang_real.numeric' => 'Nilai Uang Real harus berupa angka.',
-                'nilai_valuasi.numeric' => 'Nilai Valuasi harus berupa angka.',
-                'nilai_barang_bekas.numeric' => 'Nilai Barang Bekas harus berupa angka.',
-                'status.in' => 'Status Akhir Program harus Selesai / Dilaksanakan atau Berhenti.',
-            ]);
+                'required' => 'Kolom :attribute wajib diisi.',
+                'string' => 'Kolom :attribute harus berupa teks.',
+                'max.string' => 'Kolom :attribute maksimal :max karakter.',
+                'date_format' => 'Kolom :attribute harus menggunakan format YYYY-MM-DD.',
+                'in' => 'Kolom :attribute memiliki nilai yang tidak valid.',
+                'bantuan_uang.in' => 'Bantuan Uang harus dipilih Ya atau Tidak.',
+                'barang.in' => 'Barang harus dipilih Ya atau Tidak.',
+                'jasa.in' => 'Jasa harus dipilih Ya atau Tidak.',
+                'status.in' => 'Status Program harus Selesai / Dilaksanakan atau Berhenti.',
+                'array' => 'Kolom :attribute memiliki format yang tidak valid.',
+                'numeric' => 'Kolom :attribute harus berupa angka.',
+                'min.numeric' => 'Kolom :attribute tidak boleh kurang dari :min.',
+                'max.numeric' => 'Kolom :attribute tidak boleh lebih dari :max.',
+            ], self::COLUMN_LABELS);
 
             if ($validation->fails()) {
-                $this->addRowMessage($result, $sourceRow['row'], implode(' ', $validation->errors()->all()));
+                $columns = array_map(
+                    fn (string $attribute): string => $this->columnLabel($attribute),
+                    array_keys($validation->errors()->messages()),
+                );
+                $this->addRowMessage(
+                    $result,
+                    $sourceRow['row'],
+                    $data['nama_program'],
+                    'Gagal',
+                    implode(', ', array_unique($columns)),
+                    implode(' ', $validation->errors()->all()),
+                );
                 $result['failed']++;
 
                 continue;
             }
 
-            $types = $data['jenis_bantuan'];
-            $cashValue = $data['nilai_uang_real'];
-            $valuation = $data['nilai_valuasi'];
+            $programKerjaMatch = $this->matchProgramKerja(
+                $data['program_kerja'],
+                $data['tanggal_program'],
+                $programKerjaRows,
+            );
+            $programKerja = $programKerjaMatch['program_kerja'];
+            if ($programKerja === null) {
+                $this->addRowMessage(
+                    $result,
+                    $sourceRow['row'],
+                    $data['nama_program'],
+                    'Gagal',
+                    'Program Kerja',
+                    $programKerjaMatch['message'],
+                );
+                $result['failed']++;
+
+                continue;
+            }
+
+            $pillar = $pillars[mb_strtolower(trim((string) $programKerja->pilar))] ?? null;
+            if ($pillar === null) {
+                $this->addRowMessage(
+                    $result,
+                    $sourceRow['row'],
+                    $data['nama_program'],
+                    'Gagal',
+                    'Program Kerja',
+                    'Pilar "'.$programKerja->pilar.'" pada Program Kerja & RKA tidak ditemukan di master Pilar.',
+                );
+                $result['failed']++;
+
+                continue;
+            }
+
+            $tpb = $tpbCodes[(int) $programKerja->no_tpb] ?? null;
+            $data['jenis_cid'] = $programKerja->jenis_program;
+            $data['is_program_prioritas'] = filled($programKerja->prioritas_bidang);
+            $goodsNames = $this->splitAssistanceNames($data['nama_barang']);
+            $serviceNames = $this->splitAssistanceNames($data['nama_jasa']);
             $usedGoodsValue = $data['nilai_barang_bekas'];
-            $hasCash = in_array('uang_tunai', $types, true);
-            $hasNonCash = count(array_intersect($types, ['barang', 'jasa'])) > 0;
-            if ($hasCash && $cashValue === null) {
-                $this->addRowMessage($result, $sourceRow['row'], 'Nilai Uang Real wajib diisi jika Jenis Bantuan mencakup Bantuan Uang Tunai.');
+            if ($usedGoodsValue !== null && (float) $usedGoodsValue > 0 && $data['barang'] !== 'ya') {
+                $this->addRowMessage($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Realisasi (Dana Valuasi) (Rp)', 'Nilai Barang Bekas hanya dapat diisi jika Barang = Ya.');
                 $result['failed']++;
 
                 continue;
             }
-            if (! $hasCash && $cashValue !== null && (float) $cashValue > 0) {
-                $this->addRowMessage($result, $sourceRow['row'], 'Nilai Uang Real hanya dapat diisi jika Jenis Bantuan mencakup Bantuan Uang Tunai.');
+            if ($data['bantuan_uang'] === 'ya' && $data['jumlah_uang'] === null) {
+                $this->addRowMessage($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Jumlah Uang (Rp)', 'Jumlah Uang (Rp) wajib diisi jika Bantuan Uang = Ya.');
                 $result['failed']++;
 
                 continue;
             }
-            if ($hasNonCash && $valuation === null) {
-                $this->addRowMessage($result, $sourceRow['row'], 'Nilai Valuasi wajib diisi jika Jenis Bantuan mencakup Barang atau Jasa.');
+            if ($data['bantuan_uang'] === 'tidak' && $data['jumlah_uang'] !== null && (float) $data['jumlah_uang'] > 0) {
+                $this->addRowMessage($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Jumlah Uang (Rp)', 'Kosongkan Jumlah Uang (Rp) atau isi 0 jika Bantuan Uang = Tidak.');
                 $result['failed']++;
 
                 continue;
             }
-            if (! $hasNonCash && $valuation !== null && (float) $valuation > 0) {
-                $this->addRowMessage($result, $sourceRow['row'], 'Nilai Valuasi hanya dapat diisi jika Jenis Bantuan mencakup Barang atau Jasa.');
+            if ($data['barang'] === 'ya' && $goodsNames === []) {
+                $this->addRowMessage($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Nama Barang', 'Nama Barang wajib diisi jika Barang = Ya. Pisahkan beberapa barang dengan koma.');
                 $result['failed']++;
 
                 continue;
             }
-            if ($usedGoodsValue !== null && (float) $usedGoodsValue > 0 && ! in_array('barang', $types, true)) {
-                $this->addRowMessage($result, $sourceRow['row'], 'Nilai Barang Bekas hanya dapat diisi jika Jenis Bantuan mencakup Barang.');
+            if ($data['barang'] === 'tidak' && $goodsNames !== []) {
+                $this->addRowMessage($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Nama Barang', 'Nama Barang hanya boleh diisi jika Barang = Ya.');
+                $result['failed']++;
+
+                continue;
+            }
+            if ($data['jasa'] === 'ya' && $serviceNames === []) {
+                $this->addRowMessage($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Nama Jasa', 'Nama Jasa wajib diisi jika Jasa = Ya. Pisahkan beberapa jasa dengan koma.');
+                $result['failed']++;
+
+                continue;
+            }
+            if ($data['jasa'] === 'tidak' && $serviceNames !== []) {
+                $this->addRowMessage($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Nama Jasa', 'Nama Jasa hanya boleh diisi jika Jasa = Ya.');
                 $result['failed']++;
 
                 continue;
             }
 
-            $assistanceDetails = $this->mapAssistanceDetails($data['rincian'], $types);
-            if ($assistanceDetails === false) {
-                $this->addRowMessage($result, $sourceRow['row'], 'Jika Barang dan Jasa dipilih sekaligus, awali setiap rincian dengan "Barang:" atau "Jasa:".');
-                $result['failed']++;
-
-                continue;
+            $types = [];
+            if ($data['bantuan_uang'] === 'ya') {
+                $types[] = 'uang_tunai';
             }
+            if ($data['barang'] === 'ya') {
+                $types[] = 'barang';
+            }
+            if ($data['jasa'] === 'ya') {
+                $types[] = 'jasa';
+            }
+            $assistanceDetails = $this->mapAssistanceDetails($goodsNames, $serviceNames);
+            $details = implode("\n", array_filter([
+                $goodsNames !== [] ? 'Barang: '.implode(', ', $goodsNames) : null,
+                $serviceNames !== [] ? 'Jasa: '.implode(', ', $serviceNames) : null,
+            ]));
+            $historicalDescription = 'Data historis yang diimpor melalui Input Program Lampau.';
 
             try {
-                $created = DB::transaction(function () use ($data, $pillar, $tpb, $userId, $types, $assistanceDetails): bool {
+                $created = DB::transaction(function () use ($data, $pillar, $programKerja, $tpb, $userId, $types, $assistanceDetails, $details, $historicalDescription): bool {
+                    $cashValue = $data['nilai_uang_real'] ?? '0.00';
+                    $valuation = $data['nilai_valuasi'] ?? '0.00';
+                    $usedGoodsValue = $data['nilai_barang_bekas'] ?? '0.00';
+                    $totalRealization = bcadd(bcadd($cashValue, $valuation, 2), $usedGoodsValue, 2);
                     $duplicate = Program::query()
                         ->whereRaw('LOWER(nama_program) = ?', [mb_strtolower(trim($data['nama_program']))])
                         ->whereDate('tanggal_program', $data['tanggal_program'])
+                        ->whereRaw(
+                            'CAST(COALESCE(nilai_program_realisasi, realisasi_anggaran, 0) AS DECIMAL(18, 2)) = CAST(? AS DECIMAL(18, 2))',
+                            [$totalRealization],
+                        )
                         ->exists();
                     if ($duplicate) {
                         return false;
                     }
 
-                    $cashValue = $data['nilai_uang_real'] ?? '0.00';
-                    $valuation = $data['nilai_valuasi'] ?? '0.00';
-                    $usedGoodsValue = $data['nilai_barang_bekas'] ?? '0.00';
-                    $totalRealization = bcadd(bcadd($cashValue, $valuation, 2), $usedGoodsValue, 2);
                     $slugBase = Str::slug($data['nama_program'].'-'.$data['tanggal_program'])
                         ?: 'program-tjsl-'.$data['tanggal_program'];
                     $slug = $slugBase;
                     while (Program::query()->where('slug', $slug)->exists()) {
                         $slug = $slugBase.'-'.Str::lower(Str::random(8));
                     }
-                    $details = trim((string) $data['rincian']);
                     $program = Program::query()->create([
                         'slug' => $slug,
                         'pillar_id' => $pillar->id,
-                        'jenis_kerjasama' => $data['jenis_kerjasama'],
-                        'tipe_kerjasama' => $data['jenis_kerjasama'] === 'pks' ? 'PKS' : 'NON PKS',
-                        'jenis_pengajuan' => $data['jenis_pengajuan'],
-                        'kategori_program' => $pillar->name,
-                        'pilar_verifikasi' => $pillar->name,
+                        'program_kerja_id' => $programKerja->id,
+                        'jenis_cid' => $data['jenis_cid'],
+                        'kesesuaian_rka' => $programKerja->jenis_program,
+                        'kategori_program' => $programKerja->pilar,
+                        'pilar_verifikasi' => $programKerja->pilar,
                         'nama_program' => trim($data['nama_program']),
-                        'deskripsi_program' => trim($data['deskripsi_program']),
+                        'deskripsi_program' => $historicalDescription,
                         'tanggal_program' => $data['tanggal_program'],
-                        'sasaran_program' => 'Tidak dicatat pada data historis',
-                        'lokasi_program' => 'Tidak dicatat pada data historis',
+                        'sasaran_program' => trim($data['penerima']),
+                        'lokasi_program' => trim($data['wilayah']),
                         'mitra_program' => 'Tidak dicatat pada data historis',
-                        'tujuan_program' => trim($data['deskripsi_program']),
-                        'no_tpb' => $data['tpb'],
+                        'tujuan_program' => $historicalDescription,
+                        'no_tpb' => 'TPB '.$programKerja->no_tpb.' — '.$programKerja->nama_tpb,
                         'tpb_dashboard_id' => $tpb?->id,
+                        'jenis_program_tpb' => $programKerja->prioritas_bidang,
                         'jenis_bantuan' => $types,
                         'jenis_bantuan_verifikasi' => array_map(
                             fn (string $type): string => $type === 'uang_tunai' ? 'uang' : $type,
                             $types,
                         ),
-                        'nominal_uang_tunai' => in_array('uang_tunai', $types, true) ? $cashValue : null,
-                        'realisasi_bantuan_uang_tunai' => in_array('uang_tunai', $types, true) ? $cashValue : null,
-                        'nilai_valuasi_program' => count(array_intersect($types, ['barang', 'jasa'])) > 0 ? $valuation : null,
+                        'nominal_uang_tunai' => in_array('uang_tunai', $types, true) ? $data['jumlah_uang'] : null,
+                        'realisasi_bantuan_uang_tunai' => $cashValue,
+                        'nilai_valuasi_program' => $valuation,
                         'nilai_uang_barang_bekas' => $data['nilai_barang_bekas'],
                         'realisasi_anggaran' => $totalRealization,
                         'nilai_program_realisasi' => $totalRealization,
                         'nama_program_laporan' => trim($data['nama_program']),
-                        'nama_pemilik_rekening' => $data['nama_penerima'],
-                        'nomor_rekening' => $data['nomor_rekening'],
                         'detail_jasa' => $details !== '' ? $details : null,
-                        'kebutuhan_program' => $details !== '' ? $details : trim($data['deskripsi_program']),
+                        'kebutuhan_program' => $details !== '' ? $details : $historicalDescription,
                         'is_program_prioritas' => $data['is_program_prioritas'],
                         'is_historical_import' => true,
                         'status' => $data['status'],
@@ -271,16 +423,101 @@ final class HistoricalProgramExcelImport
                     $result['imported']++;
                 } else {
                     $result['skipped']++;
-                    $this->addRowMessage($result, $sourceRow['row'], 'Program dengan nama dan tanggal tersebut sudah ada; baris dilewati.');
+                    $this->addRowMessage(
+                        $result,
+                        $sourceRow['row'],
+                        $data['nama_program'],
+                        'Dilewati',
+                        'Nama Program, Tanggal Pelaksanaan, Nominal Total',
+                        'Duplikat: kombinasi Nama Program, Tanggal Pelaksanaan, dan Nominal Total sudah ada di database.',
+                    );
                 }
             } catch (Throwable $exception) {
                 report($exception);
                 $result['failed']++;
-                $this->addRowMessage($result, $sourceRow['row'], 'Program tidak dapat disimpan karena terjadi kesalahan data atau proses.');
+                $this->addRowMessage(
+                    $result,
+                    $sourceRow['row'],
+                    $data['nama_program'],
+                    'Gagal',
+                    $this->columnFromException($exception),
+                    'Gagal menyimpan baris ke database. Detail sistem: '.$this->exceptionMessage($exception),
+                );
             }
         }
 
         return $result;
+    }
+
+    private function programKerjaOption(ProgramKerjaRka $programKerja): string
+    {
+        return trim($programKerja->nama_program_kerja).' [TPB '.$programKerja->no_tpb.']';
+    }
+
+    /**
+     * @param iterable<ProgramKerjaRka> $programKerjaRows
+     * @return array{program_kerja:?ProgramKerjaRka,message:string}
+     */
+    private function matchProgramKerja(string $value, ?string $date, iterable $programKerjaRows): array
+    {
+        $input = trim(preg_replace('/\s+/u', ' ', $value) ?? $value);
+        if ($input === '') {
+            return ['program_kerja' => null, 'message' => 'Kolom Program Kerja wajib dipilih.'];
+        }
+
+        $name = $input;
+        $tpbNumber = null;
+        if (preg_match('/^(.*?)\s*\[\s*TPB\s*(\d+)\s*\]\s*$/iu', $input, $matches) === 1) {
+            $name = trim($matches[1]);
+            $tpbNumber = (int) $matches[2];
+        } elseif (preg_match('/^TPB\s*(\d+)\s*[—-]\s*(.+)$/iu', $input, $matches) === 1) {
+            $tpbNumber = (int) $matches[1];
+            $name = trim($matches[2]);
+        }
+
+        $normalizedName = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name) ?? $name));
+        $matches = [];
+        foreach ($programKerjaRows as $programKerja) {
+            $candidateName = mb_strtolower(trim(preg_replace(
+                '/\s+/u',
+                ' ',
+                (string) $programKerja->nama_program_kerja,
+            ) ?? (string) $programKerja->nama_program_kerja));
+            if ($candidateName !== $normalizedName) {
+                continue;
+            }
+            if ($tpbNumber !== null && (int) $programKerja->no_tpb !== $tpbNumber) {
+                continue;
+            }
+
+            $matches[] = $programKerja;
+        }
+
+        if ($matches === []) {
+            return [
+                'program_kerja' => null,
+                'message' => 'Program Kerja "'.$input.'" tidak ditemukan di Program Kerja & RKA. Pilih nilai dari sheet Daftar Program Kerja.',
+            ];
+        }
+
+        if (count($matches) > 1 && $date !== null) {
+            $yearMatches = array_values(array_filter(
+                $matches,
+                fn (ProgramKerjaRka $programKerja): bool => (int) $programKerja->tahun === (int) substr($date, 0, 4),
+            ));
+            if ($yearMatches !== []) {
+                $matches = $yearMatches;
+            }
+        }
+
+        if (count($matches) !== 1) {
+            return [
+                'program_kerja' => null,
+                'message' => 'Program Kerja "'.$input.'" cocok dengan lebih dari satu data. Gunakan format [Nama Program Kerja] [TPB n] dan pastikan tahun program sesuai.',
+            ];
+        }
+
+        return ['program_kerja' => $matches[0], 'message' => ''];
     }
 
     /**
@@ -327,7 +564,7 @@ final class HistoricalProgramExcelImport
     {
         $highestRow = $sheet->getHighestDataRow();
         $highestColumn = Coordinate::columnIndexFromString($sheet->getHighestDataColumn());
-        if ($highestRow < 1 || $highestColumn < 1 || $highestColumn > count(self::TEMPLATE_HEADERS)) {
+        if ($highestRow < 1 || $highestColumn < 1 || $highestColumn > count(self::TEMPLATE_HEADERS) + 5) {
             throw ValidationException::withMessages(['import_file' => 'Struktur worksheet tidak sesuai template.']);
         }
         if ($highestRow > self::MAX_ROWS + 1) {
@@ -343,10 +580,23 @@ final class HistoricalProgramExcelImport
         if (count(array_unique($namedHeaders)) !== count($namedHeaders)) {
             throw ValidationException::withMessages(['import_file' => 'File memiliki header kolom yang duplikat.']);
         }
-        $requiredHeaders = array_map(fn (string $header): string => $this->normalizeHeader($header), self::TEMPLATE_HEADERS);
+        $requiredHeaders = array_map(
+            fn (string $header): string => $this->normalizeHeader($header),
+            [
+                'Nama Program',
+                'Program Kerja',
+                'Tanggal Pelaksanaan',
+                'Penerima',
+                'Wilayah',
+                'Bantuan Uang',
+                'Barang',
+                'Jasa',
+                'Status Program',
+            ],
+        );
         if (array_diff($requiredHeaders, $headers) !== []) {
             throw ValidationException::withMessages([
-                'import_file' => 'Header template tidak lengkap. Gunakan template Input Program Lampau.',
+                'import_file' => 'Header wajib belum lengkap. Gunakan template Input Program Lampau yang terbaru dan pastikan kolom Program Kerja tersedia.',
             ]);
         }
 
@@ -389,20 +639,35 @@ final class HistoricalProgramExcelImport
     {
         return [
             'nama_program' => trim((string) ($values['nama_program'] ?? '')),
-            'deskripsi_program' => trim((string) ($values['deskripsi_program'] ?? '')),
-            'tanggal_program' => $this->normalizeDate($values['tanggal_program'] ?? null),
-            'jenis_kerjasama' => $this->normalizeCooperationType($values['tipe_kerja_sama'] ?? null),
-            'jenis_pengajuan' => $this->normalizeSubmissionType($values['jenis_pengajuan'] ?? null),
-            'tpb' => $this->nullableString($values['tpb'] ?? null),
-            'is_program_prioritas' => $this->normalizeBoolean($values['program_prioritas'] ?? null),
-            'jenis_bantuan' => $this->normalizeAssistanceTypes($values['jenis_bantuan'] ?? null),
-            'rincian' => $this->nullableString($values['rincian_barang_jasa'] ?? null),
-            'nilai_uang_real' => $this->normalizeAmount($values['nilai_uang_real_rp'] ?? null),
-            'nilai_valuasi' => $this->normalizeAmount($values['nilai_valuasi_rp'] ?? null),
-            'nilai_barang_bekas' => $this->normalizeAmount($values['nilai_barang_bekas_rp'] ?? null),
-            'nama_penerima' => $this->nullableString($values['nama_penerima_bantuan'] ?? null),
-            'nomor_rekening' => $this->nullableString($values['nomor_rekening_penerima'] ?? null),
-            'status' => $this->normalizeFinalStatus($values['status_akhir_program'] ?? null),
+            'program_kerja' => trim((string) ($values['program_kerja'] ?? '')),
+            'tanggal_program' => $this->normalizeDate($values['tanggal_pelaksanaan'] ?? null),
+            'penerima' => trim((string) ($values['penerima'] ?? '')),
+            'wilayah' => trim((string) ($values['wilayah'] ?? '')),
+            'bantuan_uang' => $this->normalizeYesNo($values['bantuan_uang'] ?? null),
+            'jumlah_uang' => $this->normalizeAmount($values['jumlah_uang_rp'] ?? null),
+            'barang' => $this->normalizeYesNo($values['barang'] ?? null),
+            'nama_barang' => $this->nullableString($values['nama_barang'] ?? null),
+            'jasa' => $this->normalizeYesNo($values['jasa'] ?? null),
+            'nama_jasa' => $this->nullableString($values['nama_jasa'] ?? null),
+            'nilai_uang_real' => $this->normalizeAmount(
+                $values['realisasi_dana_tjsl_rp']
+                    ?? $values['realisasi_dana_tjsl']
+                    ?? $values['nilai_uang_real_rp']
+                    ?? $values['uang_real']
+                    ?? null,
+            ),
+            'nilai_valuasi' => $this->normalizeAmount(
+                $values['realisasi_dana_valuasi_rp']
+                    ?? $values['realisasi_valuasi_rp']
+                    ?? $values['realisasi_valuasi']
+                    ?? $values['nilai_valuasi_rp']
+                    ?? $values['nilai_valuasi']
+                    ?? null,
+            ),
+            'nilai_barang_bekas' => $this->normalizeAmount(
+                $values['nilai_barang_bekas_rp'] ?? $values['nilai_barang_bekas'] ?? null,
+            ),
+            'status' => $this->normalizeFinalStatus($values['status_program'] ?? null),
         ];
     }
 
@@ -424,49 +689,11 @@ final class HistoricalProgramExcelImport
         return $value === '' ? null : $value;
     }
 
-    private function normalizeCooperationType(mixed $value): ?string
+    private function normalizeYesNo(mixed $value): ?string
     {
         $normalized = mb_strtolower(trim((string) $value));
-        if ($normalized === 'pks') {
-            return 'pks';
-        }
-        if (in_array($normalized, ['non pks', 'non-pks', 'non_pks'], true)) {
-            return 'non_pks';
-        }
 
         return $normalized === '' ? null : $normalized;
-    }
-
-    private function normalizeSubmissionType(mixed $value): ?string
-    {
-        $normalized = mb_strtolower(trim((string) $value));
-        if ($normalized === 'proposal tjsl') {
-            return 'proposal_tjsl';
-        }
-        if (in_array($normalized, ['external', 'external stakeholder', 'external (stakeholder)'], true)) {
-            return 'external_stakeholder';
-        }
-
-        return $normalized === '' ? null : $normalized;
-    }
-
-    /** @return list<string> */
-    private function normalizeAssistanceTypes(mixed $value): array
-    {
-        $parts = preg_split('/[,;|]+/', trim((string) $value), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-
-        return collect($parts)
-            ->map(function (string $part): string {
-                $normalized = mb_strtolower(trim($part));
-
-                return match ($normalized) {
-                    'uang', 'tunai', 'uang tunai', 'bantuan uang tunai', 'bantuan_uang_tunai' => 'uang_tunai',
-                    default => $normalized,
-                };
-            })
-            ->unique()
-            ->values()
-            ->all();
     }
 
     private function normalizeFinalStatus(mixed $value): ?string
@@ -479,19 +706,6 @@ final class HistoricalProgramExcelImport
             'berhenti' => 'berhenti',
             default => $normalized === '' ? null : $normalized,
         };
-    }
-
-    private function normalizeBoolean(mixed $value): mixed
-    {
-        $normalized = mb_strtolower(trim((string) $value));
-        if (in_array($normalized, ['ya', 'yes', 'true', '1'], true)) {
-            return true;
-        }
-        if (in_array($normalized, ['tidak', 'no', 'false', '0'], true)) {
-            return false;
-        }
-
-        return $value;
     }
 
     private function normalizeAmount(mixed $value): ?string
@@ -526,45 +740,30 @@ final class HistoricalProgramExcelImport
         return $value;
     }
 
-    /**
-     * @param list<string> $types
-     * @return list<array{type:string,name:string}>|false
-     */
-    private function mapAssistanceDetails(?string $details, array $types): array|false
+    /** @return list<string> */
+    private function splitAssistanceNames(?string $names): array
     {
-        if ($details === null || trim($details) === '') {
-            return [];
-        }
+        return array_values(array_filter(
+            array_map('trim', explode(',', (string) $names)),
+            static fn (string $name): bool => $name !== '',
+        ));
+    }
 
-        $nonCashTypes = array_values(array_intersect($types, ['barang', 'jasa']));
-        if ($nonCashTypes === []) {
-            return [];
-        }
-
-        $lines = preg_split('/[\r\n|]+/', trim($details), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $result = [];
-        foreach ($lines as $line) {
-            $line = trim($line);
-            if (preg_match('/^(Barang|Jasa)\s*:\s*(.+)$/i', $line, $matches) === 1) {
-                $type = mb_strtolower($matches[1]) === 'barang' ? 'barang' : 'jasa';
-                $name = trim($matches[2]);
-                if (! in_array($type, $nonCashTypes, true)) {
-                    return false;
-                }
-            } else {
-                if (count($nonCashTypes) > 1) {
-                    return false;
-                }
-                $type = $nonCashTypes[0];
-                $name = $line;
-            }
-
-            if ($name !== '') {
-                $result[] = ['type' => $type, 'name' => Str::limit($name, 255, '')];
+    /**
+     * @param list<string> $goodsNames
+     * @param list<string> $serviceNames
+     * @return list<array{type:string,name:string}>
+     */
+    private function mapAssistanceDetails(array $goodsNames, array $serviceNames): array
+    {
+        $details = [];
+        foreach (['barang' => $goodsNames, 'jasa' => $serviceNames] as $type => $names) {
+            foreach ($names as $name) {
+                $details[] = ['type' => $type, 'name' => Str::limit($name, 255, '')];
             }
         }
 
-        return $result;
+        return $details;
     }
 
     private function nullableString(mixed $value): ?string
@@ -574,16 +773,67 @@ final class HistoricalProgramExcelImport
         return $value === '' ? null : $value;
     }
 
+    private function normalizeTpbNumber(string $value): ?int
+    {
+        if (preg_match('/^(?:TPB[\s-]*)?0*(\d+)$/i', trim($value), $matches) !== 1) {
+            return null;
+        }
+
+        return (int) $matches[1];
+    }
+
+    private function columnLabel(string $attribute): string
+    {
+        $attribute = preg_replace('/\.\d+$/', '', $attribute) ?? $attribute;
+
+        return self::COLUMN_LABELS[$attribute] ?? $attribute;
+    }
+
+    private function columnFromException(Throwable $exception): ?string
+    {
+        $message = mb_strtolower($exception->getMessage());
+        foreach (self::COLUMN_LABELS as $field => $label) {
+            if (str_contains($message, $field)) {
+                return $label;
+            }
+        }
+
+        return null;
+    }
+
+    private function exceptionMessage(Throwable $exception): string
+    {
+        $message = trim($exception->getMessage());
+        $message = preg_split('/\s+\(Connection: /', $message, 2)[0] ?? $message;
+        $message = preg_replace('/\s+/', ' ', $message) ?? $message;
+
+        return Str::limit($message !== '' ? $message : 'Detail error tidak tersedia.', 350);
+    }
+
     private function normalizeHeader(string $value): string
     {
         $value = preg_replace('/^\xEF\xBB\xBF/', '', trim($value)) ?? '';
+        $normalized = trim(preg_replace('/[^a-z0-9]+/i', '_', mb_strtolower($value)) ?? '', '_');
 
-        return trim(preg_replace('/[^a-z0-9]+/i', '_', mb_strtolower($value)) ?? '', '_');
+        return $normalized === 'jenis_program_cid_non_cid' ? 'jenis_cid' : $normalized;
     }
 
-    /** @param array{imported:int,skipped:int,failed:int,rows:list<array{row:int,message:string}>} $result */
-    private function addRowMessage(array &$result, int $row, string $message): void
+    /** @param array{imported:int,skipped:int,failed:int,rows:list<array{row:int,program:string,status:string,column:?string,message:string}>} $result */
+    private function addRowMessage(
+        array &$result,
+        int $row,
+        string $program,
+        string $status,
+        ?string $column,
+        string $message,
+    ): void
     {
-        $result['rows'][] = ['row' => $row, 'message' => $message];
+        $result['rows'][] = [
+            'row' => $row,
+            'identity' => $program,
+            'status' => $status,
+            'column' => $column,
+            'message' => $message,
+        ];
     }
 }

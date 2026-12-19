@@ -46,6 +46,22 @@ final class ProgramExcelImport
 
     private const MAX_ROWS = 1000;
 
+    private const COLUMN_HEADERS = [
+        'tanggal_program' => 'Tanggal Program',
+        'pillar_id' => 'Pilar',
+        'pilar' => 'Pilar',
+        'nama_program' => 'Nama Program',
+        'deskripsi_program' => 'Deskripsi Program',
+        'sasaran_program' => 'Sasaran Program',
+        'lokasi_program' => 'Lokasi Program',
+        'mitra_program' => 'Mitra Program',
+        'tujuan_program' => 'Tujuan Program',
+        'rencana_anggaran' => 'Rencana Anggaran',
+        'realisasi_anggaran' => 'Realisasi Anggaran',
+        'status' => 'Status',
+        'is_program_prioritas' => 'Prioritas',
+    ];
+
     public function template(): Spreadsheet
     {
         $spreadsheet = new Spreadsheet;
@@ -59,7 +75,7 @@ final class ProgramExcelImport
     }
 
     /**
-     * @return array{imported:int,skipped:int,failed:int,rows:list<array{row:int,message:string}>}
+     * @return array{imported:int,skipped:int,failed:int,rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}
      */
     public function import(UploadedFile $file, int $userId): array
     {
@@ -74,7 +90,7 @@ final class ProgramExcelImport
             $data = $this->mapRow($sourceRow['values']);
             $pillar = $pillars->get(mb_strtolower(trim((string) ($sourceRow['values']['pilar'] ?? ''))));
             if ($pillar === null) {
-                $this->addRowError($result, $sourceRow['row'], 'Pilar tidak dikenal; gunakan nama atau slug pilar yang terdaftar.');
+                $this->addRowError($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Pilar', 'Pilar tidak dikenal; gunakan nama atau slug pilar yang terdaftar.');
                 $result['failed']++;
 
                 continue;
@@ -107,33 +123,71 @@ final class ProgramExcelImport
                 'realisasi_anggaran.min' => 'Realisasi Anggaran tidak boleh negatif.',
                 'status.in' => 'Status Program tidak dikenal; gunakan salah satu kode status pada panduan.',
                 'is_program_prioritas.boolean' => 'Prioritas harus berisi Ya atau Tidak.',
+                'required' => 'Kolom :attribute wajib diisi.',
+                'string' => 'Kolom :attribute harus berupa teks.',
+                'max.string' => 'Kolom :attribute maksimal :max karakter.',
+                'numeric' => 'Kolom :attribute harus berupa angka.',
+                'integer' => 'Kolom :attribute harus berupa bilangan bulat.',
+                'boolean' => 'Kolom :attribute harus berisi Ya/Tidak, true/false, atau 1/0.',
             ], [
                 'tanggal_program' => 'Tanggal Program',
+                'pillar_id' => 'Pilar',
+                'pilar' => 'Pilar',
                 'nama_program' => 'Nama Program',
                 'deskripsi_program' => 'Deskripsi Program',
                 'sasaran_program' => 'Sasaran Program',
                 'lokasi_program' => 'Lokasi Program',
+                'mitra_program' => 'Mitra Program',
+                'tujuan_program' => 'Tujuan Program',
                 'rencana_anggaran' => 'Rencana Anggaran',
                 'realisasi_anggaran' => 'Realisasi Anggaran',
                 'status' => 'Status',
+                'is_program_prioritas' => 'Prioritas',
             ]);
 
             if ($validator->fails()) {
-                $this->addRowError($result, $sourceRow['row'], implode(' ', $validator->errors()->all()));
+                $columns = array_map(
+                    fn (string $attribute): string => $this->columnHeader($attribute),
+                    array_keys($validator->errors()->messages()),
+                );
+                $this->addRowError(
+                    $result,
+                    $sourceRow['row'],
+                    $data['nama_program'],
+                    'Gagal',
+                    implode(', ', array_unique($columns)),
+                    implode(' ', $validator->errors()->all()),
+                );
                 $result['failed']++;
 
                 continue;
             }
 
             if (substr($data['tanggal_program'], 0, 4) !== '2026') {
-                $this->addRowError($result, $sourceRow['row'], 'Tanggal Program harus berada pada tahun 2026.');
+                $this->addRowError($result, $sourceRow['row'], $data['nama_program'], 'Gagal', 'Tanggal Program', 'Tanggal Program harus berada pada tahun 2026.');
+                $result['failed']++;
+
+                continue;
+            }
+
+            $slugBase = Str::slug($data['nama_program'].'-'.$data['tanggal_program'])
+                ?: 'program-tjsl-'.$data['tanggal_program'];
+            if (mb_strlen($slugBase) > 200) {
+                $this->addRowError(
+                    $result,
+                    $sourceRow['row'],
+                    $data['nama_program'],
+                    'Gagal',
+                    'Nama Program',
+                    'Nama Program terlalu panjang sehingga slug melebihi batas database; maksimal 200 karakter.',
+                );
                 $result['failed']++;
 
                 continue;
             }
 
             try {
-                $created = DB::transaction(function () use ($data, $pillar, $userId): bool {
+                $created = DB::transaction(function () use ($data, $pillar, $userId, $slugBase): bool {
                     $duplicate = Program::query()
                         ->whereRaw('LOWER(nama_program) = ?', [mb_strtolower(trim($data['nama_program']))])
                         ->whereDate('tanggal_program', $data['tanggal_program'])
@@ -146,11 +200,9 @@ final class ProgramExcelImport
                     $realized = $data['realisasi_anggaran'] === null
                         ? null
                         : number_format((float) $data['realisasi_anggaran'], 2, '.', '');
-                    $slugBase = Str::slug($data['nama_program'].'-'.$data['tanggal_program'])
-                        ?: 'program-tjsl-'.$data['tanggal_program'];
                     $slug = $slugBase;
                     while (Program::query()->where('slug', $slug)->exists()) {
-                        $slug = $slugBase.'-'.Str::lower(Str::random(8));
+                        $slug = mb_substr($slugBase, 0, 191).'-'.Str::lower(Str::random(8));
                     }
 
                     Program::query()->create([
@@ -183,12 +235,26 @@ final class ProgramExcelImport
                     $result['imported']++;
                 } else {
                     $result['skipped']++;
-                    $this->addRowError($result, $sourceRow['row'], 'Program dengan nama dan tanggal tersebut sudah ada; baris dilewati.');
+                    $this->addRowError(
+                        $result,
+                        $sourceRow['row'],
+                        $data['nama_program'],
+                        'Dilewati',
+                        'Nama Program, Tanggal Program',
+                        'Duplikat: kombinasi Nama Program dan Tanggal sudah terdaftar.',
+                    );
                 }
             } catch (Throwable $exception) {
                 report($exception);
                 $result['failed']++;
-                $this->addRowError($result, $sourceRow['row'], 'Program tidak dapat disimpan karena terjadi kesalahan data atau proses.');
+                $this->addRowError(
+                    $result,
+                    $sourceRow['row'],
+                    $data['nama_program'],
+                    'Gagal',
+                    $this->exceptionColumn($exception),
+                    $this->exceptionMessage($exception),
+                );
             }
         }
 
@@ -399,9 +465,57 @@ final class ProgramExcelImport
         return trim(preg_replace('/[^a-z0-9]+/i', '_', mb_strtolower($value)) ?? '', '_');
     }
 
-    /** @param array{imported:int,skipped:int,failed:int,rows:list<array{row:int,message:string}>} $result */
-    private function addRowError(array &$result, int $row, string $message): void
+    private function columnHeader(string $attribute): string
     {
-        $result['rows'][] = ['row' => $row, 'message' => $message];
+        $attribute = preg_replace('/\.\d+$/', '', $attribute) ?? $attribute;
+
+        return self::COLUMN_HEADERS[$attribute] ?? $attribute;
+    }
+
+    private function exceptionColumn(Throwable $exception): ?string
+    {
+        $message = mb_strtolower($exception->getMessage());
+        foreach (self::COLUMN_HEADERS as $field => $header) {
+            if (str_contains($message, $field)) {
+                return $header;
+            }
+        }
+
+        return str_contains($message, 'slug') ? 'Nama Program' : null;
+    }
+
+    private function exceptionMessage(Throwable $exception): string
+    {
+        $message = mb_strtolower($exception->getMessage());
+        if (str_contains($message, 'sqlstate[22001]') || str_contains($message, 'data too long')) {
+            if (str_contains($message, 'slug')) {
+                return 'Nama Program terlalu panjang sehingga slug melebihi batas database; maksimal 200 karakter.';
+            }
+
+            return 'Nilai pada salah satu kolom melebihi batas panjang database. Periksa panjang data pada baris ini.';
+        }
+
+        return 'Data gagal disimpan. Detail sistem: '.Str::limit(
+            preg_split('/\s+\(Connection: /', trim($exception->getMessage()), 2)[0] ?? $exception->getMessage(),
+            300,
+        );
+    }
+
+    /** @param array{imported:int,skipped:int,failed:int,rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>} $result */
+    private function addRowError(
+        array &$result,
+        int $row,
+        string $identity,
+        string $status,
+        ?string $column,
+        string $message,
+    ): void {
+        $result['rows'][] = [
+            'row' => $row,
+            'identity' => $identity,
+            'status' => $status,
+            'column' => $column,
+            'message' => $message,
+        ];
     }
 }

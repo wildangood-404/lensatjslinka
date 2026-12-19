@@ -132,6 +132,41 @@ class PumkLoanSettlementService
         }, 3);
     }
 
+    public function markHistoricalImportAsPaid(PumkMitra $mitra, PumkPinjaman $loan, string $note, int $actorId): void
+    {
+        abort_unless((int) $loan->mitra_id === (int) $mitra->id, 404);
+        abort_unless($loan->status === PumkPinjaman::STATUS_AKTIF && $loan->is_active, 409);
+
+        $loan->forceFill([
+            'status' => PumkPinjaman::STATUS_LUNAS,
+            'is_active' => false,
+            'lunas_by' => $actorId,
+            'lunas_note' => $note,
+        ])->save();
+        $this->activity->record(
+            'import_historical_paid_status',
+            'pumk_internal',
+            'Mencatat status Lunas dari sumber historis tanpa tanggal pelunasan; saldo perlu direkonsiliasi.',
+            $loan,
+            metadata: ['note' => $note],
+        );
+
+        $hasActiveLoan = $mitra->pinjaman()
+            ->where('status', PumkPinjaman::STATUS_AKTIF)
+            ->where('is_active', true)
+            ->exists();
+        $mitra->update(['is_active' => $hasActiveLoan]);
+        if (! $hasActiveLoan) {
+            $this->activity->record(
+                'archive_partner',
+                'pumk_internal',
+                'Memindahkan Mitra ke arsip karena tidak memiliki pinjaman aktif.',
+                $mitra,
+                null,
+            );
+        }
+    }
+
     public function reopen(int $mitraId, int $loanId, string $note, int $actorId): void
     {
         if (mb_strlen(trim($note)) < 5) {

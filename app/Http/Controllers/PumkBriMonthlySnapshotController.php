@@ -6,6 +6,7 @@ use App\Models\PumkBriMitra;
 use App\Models\PumkBriSnapshotBulanan;
 use App\Services\Pumk\PumkActivityLogger;
 use App\Services\Pumk\PumkBriMonthlySnapshotImportService;
+use App\Services\Excel\ImportTemplateFormatter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -206,6 +207,24 @@ class PumkBriMonthlySnapshotController extends Controller
                 ->with('warning', 'Snapshot belum diperbarui karena terdapat identitas yang perlu ditinjau.');
         }
 
+        if ($result['status'] === 'failed') {
+            return redirect()->route('pumk-admin.umkm-binaan-bri.create')
+                ->with('import_result', $result)
+                ->with('warning', 'Snapshot belum diperbarui. Periksa detail baris gagal, perbaiki file, lalu unggah kembali.');
+        }
+
+        if ($result['status'] === 'imported_with_issues') {
+            return redirect()->route('pumk-admin.umkm-binaan-bri.create')
+                ->with('import_result', $result)
+                ->with('warning', 'Impor selesai dengan baris yang dilewati atau gagal. Periksa detail hasil impor.');
+        }
+
+        if ($result['status'] === 'skipped') {
+            return redirect()->route('pumk-admin.umkm-binaan-bri.create')
+                ->with('import_result', $result)
+                ->with('warning', 'Baris dilewati karena periode laporan sudah tersedia.');
+        }
+
         return redirect()->route('pumk-admin.umkm-binaan-bri.create')
             ->with('import_result', $result)
             ->with('success', 'Snapshot periode berhasil diperbarui.');
@@ -218,8 +237,17 @@ class PumkBriMonthlySnapshotController extends Controller
             $sheet = $spreadsheet->getActiveSheet();
             $sheet->setTitle('Laporan BRI');
             $sheet->fromArray(PumkBriMonthlySnapshotImportService::TEMPLATE_HEADERS, null, 'A1');
-            $sheet->freezePane('A2');
-            $sheet->setAutoFilter('A1:Q1');
+            ImportTemplateFormatter::styleDataSheet($sheet);
+            ImportTemplateFormatter::addGuideSheet($spreadsheet, [
+                ['Format file', 'Gunakan .xlsx, .xls, atau .csv, maksimal 15 MB. Isi data mulai baris 2 dan jangan mengubah header baris pertama.'],
+                ['Tanggal', 'Gunakan format YYYY-MM-DD. Contoh: 2025-01-15. Tanggal kosong diperbolehkan pada kolom opsional.'],
+                ['Angka nominal', 'Isi angka murni tanpa pemisah ribuan, koma desimal, atau simbol Rp. Contoh: 10000000.'],
+                ['Nama Mitra Binaan', 'Wajib diisi dan maksimal 255 karakter.'],
+                ['Outstanding dan Kolektabilitas BUMN', 'Keduanya wajib diisi. Kolektabilitas: Lancar, Kurang Lancar, Diragukan, atau Macet.'],
+                ['Reschedule Ke', 'Opsional jika kolom disertakan. Gunakan angka 0–255 atau Ya/Tidak.'],
+                ['Contoh pengisian', '001 | BRI Unit Madiun | Contoh UMKM BRI | Jl. Mawar No. 1 | Jawa Timur | Kota Madiun | Perdagangan | 36 Bulan | 2025-01-15 | 2028-01-15 | 10000000 | 7500000 | Lancar | kosong | Kuliner | 10000 | 5000'],
+                ['Tips', 'Unggahan ulang mengganti snapshot periode terpilih. Periksa tabel detail hasil, perbaiki baris dan kolom yang disebutkan, lalu unggah kembali.'],
+            ]);
             (new Xlsx($spreadsheet))->save('php://output');
             $spreadsheet->disconnectWorksheets();
         }, 'template-umkm-binaan-via-bri.xlsx', [

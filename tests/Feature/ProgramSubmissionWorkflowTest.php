@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Pillar;
 use App\Models\Program;
+use App\Models\ProgramKerjaRka;
 use App\Models\TpbDashboard;
 use App\Models\TpbRkaBudget;
 use App\Models\User;
@@ -44,6 +45,67 @@ class ProgramSubmissionWorkflowTest extends TestCase
         $this->pillar = Pillar::where('slug', 'sosial')->firstOrFail();
     }
 
+    public function test_new_program_form_hides_priority_checkbox_and_defaults_priority_to_false(): void
+    {
+        $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.programs.create'))
+            ->assertOk()
+            ->assertDontSee('Tandai sebagai Program Prioritas')
+            ->assertDontSee('name="is_program_prioritas"', false)
+            ->assertDontSee('name="pillar_id"', false);
+
+        $payload = $this->programPayload(['action' => 'draft']);
+        $this->assertArrayNotHasKey('is_program_prioritas', $payload);
+
+        $this->post(route('admin.programs.store'), $payload)
+            ->assertSessionHasNoErrors();
+
+        $program = Program::where('nama_program', 'Program Tiga Tahap')->firstOrFail();
+        $this->assertFalse($program->is_program_prioritas);
+        $this->assertNull($program->pillar_id);
+
+        $program->update(['is_program_prioritas' => true]);
+        $this->put(route('admin.programs.update', $program), $this->programPayload(['action' => 'draft']))
+            ->assertSessionHasNoErrors();
+        $this->assertTrue($program->fresh()->is_program_prioritas);
+    }
+
+    public function test_program_work_selection_is_available_in_stage_one_and_preselected_in_stage_two(): void
+    {
+        $programKerja = $this->programKerja([
+            'no_tpb' => 1,
+            'nama_program_kerja' => 'Penurunan Angka Kemiskinan Di Provinsi Jawa Timur',
+        ]);
+
+        $stageOneForm = $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.programs.create'))
+            ->assertOk()
+            ->assertSee('Usulan Program Kerja')
+            ->assertSee('Penurunan Angka Kemiskinan Di Provinsi Jawa Timur [TPB 1]')
+            ->assertSee('max-h-[260px] overflow-y-auto', false)
+            ->assertSee('style="max-height: 260px; overflow-y: auto;"', false)
+            ->assertSee('whitespace-normal break-words', false)
+            ->assertSee('data-program-work-realized', false);
+        $stageOneMarkup = $stageOneForm->getContent();
+        $this->assertTrue(
+            strpos($stageOneMarkup, 'Usulan Program Kerja') < strpos($stageOneMarkup, 'Unggah Dokumen — Pengajuan Proposal Program'),
+        );
+
+        $this->post(route('admin.programs.store'), $this->programPayload([
+            'action' => 'draft',
+            'program_kerja_id' => $programKerja->id,
+        ]))->assertSessionHasNoErrors();
+
+        $program = Program::where('nama_program', 'Program Tiga Tahap')->firstOrFail();
+        $this->assertSame($programKerja->id, $program->program_kerja_id);
+
+        $program->update(['status' => 'proposal_approve']);
+        $this->get(route('admin.programs.show', $program))
+            ->assertOk()
+            ->assertSee('name="program_kerja_id" value="'.$programKerja->id.'"', false)
+            ->assertSee('Penurunan Angka Kemiskinan Di Provinsi Jawa Timur [TPB 1]');
+    }
+
     public function test_admin_and_superadmin_can_complete_all_submission_stages_with_revisions(): void
     {
         $response = $this->actingAs($this->admin, 'admin')
@@ -74,10 +136,11 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ->get(route('superadmin.programs.show', $program))
             ->assertOk()
             ->assertSee('PKS')
-            ->assertSee('Sosial')
             ->assertSee('10.000.000')
             ->assertSee('Proposal Utama')
             ->assertSee('Review Pengajuan Proposal Program')
+            ->assertDontSee('Pilar program jika disetujui')
+            ->assertDontSee('name="pillar_id"', false)
             ->assertSee('Riwayat Perubahan Status');
 
         $this->actingAs($this->superAdmin, 'superadmin')
@@ -117,46 +180,63 @@ class ProgramSubmissionWorkflowTest extends TestCase
         $this->assertSame('Lokasi lama', $program->fresh()->lokasi_program);
         $this->assertSame('Tujuan lama', $program->fresh()->tujuan_program);
 
-        $economicPillar = Pillar::where('slug', 'ekonomi')->firstOrFail();
         $this->actingAs($this->superAdmin, 'superadmin')
             ->post(route('superadmin.programs.review-proposal', $program), [
                 'decision' => 'approve',
-                'pillar_id' => $economicPillar->id,
             ])
             ->assertRedirect();
         $this->assertSame('proposal_approve', $program->fresh()->status);
-        $this->assertSame($economicPillar->id, $program->fresh()->pillar_id);
-        $this->assertDatabaseHas('program_pillar_histories', [
-            'program_id' => $program->id,
-            'from_pillar_id' => $this->pillar->id,
-            'to_pillar_id' => $economicPillar->id,
-            'changed_by' => $this->superAdmin->id,
+        $this->assertNull($program->fresh()->pillar_id);
+        $tpb = TpbDashboard::create(['nomor_tpb' => 'TPB 4', 'nama_tpb' => 'Pendidikan Berkualitas']);
+        $programKerja = $this->programKerja([
+            'rka' => 12000000,
+            'prioritas_bidang' => 'Pendidikan Vokasi',
+            'is_csv' => true,
+            'is_unggulan' => true,
+        ]);
+        Program::query()->create([
+            'slug' => 'program-terkait-rka-uji',
+            'pillar_id' => $this->pillar->id,
+            'program_kerja_id' => $programKerja->id,
+            'nama_program' => 'Program Realisasi Sebelumnya',
+            'deskripsi_program' => 'Program yang sudah menggunakan pagu RKA.',
+            'sasaran_program' => 'Penerima manfaat',
+            'lokasi_program' => 'Madiun',
+            'mitra_program' => 'Internal TJSL INKA',
+            'rencana_anggaran' => 3000000,
+            'realisasi_anggaran' => 1500000,
+            'realisasi_bantuan_uang_tunai' => 1000000,
+            'nilai_valuasi_program' => 500000,
+            'tujuan_program' => 'Tujuan program',
+            'status' => 'pelaksanaan',
+            'created_by' => $this->admin->id,
         ]);
         $this->actingAs($this->admin, 'admin')
             ->get(route('admin.programs.show', $program))
             ->assertOk()
-            ->assertSee('Pilar Final')
+            ->assertSee('Program Kerja & Sisa Anggaran')
+            ->assertSee('Program Pendidikan Sosial [TPB 4]')
             ->assertSee('Usulan Jenis Bantuan')
             ->assertSee('Kelengkapan Survei')
-            ->assertSee('name="tpb_dashboard_id"', false)
-            ->assertSee('Sisa Anggaran TPB');
-
-        $tpb = TpbDashboard::create(['nomor_tpb' => 'TPB 4', 'nama_tpb' => 'Pendidikan Berkualitas']);
-        TpbRkaBudget::create([
-            'tpb_dashboard_id' => $tpb->id,
-            'tahun' => 2026,
-            'bulan' => 5,
-            'pagu_anggaran' => 12000000,
-        ]);
+            ->assertSee('max-w-full items-start', false)
+            ->assertSee('whitespace-normal break-words text-left leading-snug', false)
+            ->assertSee('max-h-[260px] overflow-y-auto', false)
+            ->assertSee('placeholder="Cari TPB atau nama program..."', false)
+            ->assertSee('type="hidden" name="program_kerja_id"', false)
+            ->assertDontSee('<select id="program-kerja-select"', false)
+            ->assertSee('name="program_kerja_id"', false)
+            ->assertSee('data-program-work-realized', false)
+            ->assertSee('data-rka="12000000.00"', false)
+            ->assertSee('data-realized="1500000.00"', false)
+            ->assertDontSee('name="kesesuaian_rka"', false)
+            ->assertDontSee('name="tpb_dashboard_id"', false)
+            ->assertDontSee('name="jenis_program_tpb"', false)
+            ->assertDontSee('name="pilar_verifikasi"', false)
+            ->assertDontSee('Sisa Anggaran TPB');
 
         $this->actingAs($this->admin, 'admin')
             ->post(route('admin.programs.tahap2.store', $program), [
-                'kesesuaian_rka' => 'CID',
-                'pilar_verifikasi' => 'Ekonomi',
-                'tpb_dashboard_id' => $tpb->id,
-                'no_tpb' => 'TPB 4 - Pendidikan Berkualitas',
-                'jenis_program_tpb' => 'Pendidikan vokasi',
-                'sisa_anggaran' => '8.000.000',
+                'program_kerja_id' => $programKerja->id,
                 'kebutuhan_program' => 'Peralatan belajar untuk peserta program.',
                 'lokasi_program' => 'Madiun',
                 'sasaran_program' => 'Siswa sekolah vokasi',
@@ -187,15 +267,27 @@ class ProgramSubmissionWorkflowTest extends TestCase
                 ],
             ])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame('menunggu_review_survei', $program->fresh()->status);
-        $this->assertSame('Ekonomi', $program->fresh()->effective_pilar);
-        $this->assertSame('Ekonomi', $program->fresh()->pillar->name);
+        $this->assertSame('Sosial', $program->fresh()->effective_pilar);
+        $this->assertSame($this->pillar->id, $program->fresh()->pillar_id);
+        $this->assertSame('CID', $program->fresh()->jenis_cid);
+        $this->assertSame('CID', $program->fresh()->kesesuaian_rka);
+        $this->assertSame($programKerja->id, $program->fresh()->program_kerja_id);
         $this->assertSame($tpb->id, $program->fresh()->tpb_dashboard_id);
         $this->assertSame('TPB 4 — Pendidikan Berkualitas', $program->fresh()->no_tpb);
-        $this->assertSame('12000000.00', $program->fresh()->sisa_anggaran);
+        $this->assertSame('Pendidikan Vokasi', $program->fresh()->jenis_program_tpb);
+        $this->assertTrue($program->fresh()->is_program_prioritas);
+        $this->assertSame('10500000.00', $program->fresh()->sisa_anggaran);
+        $this->assertDatabaseHas('program_tpb_allocations', [
+            'program_id' => $program->id,
+            'tpb_dashboard_id' => $tpb->id,
+            'tahun' => 2026,
+        ]);
         $this->actingAs($this->admin, 'admin')
             ->get(route('admin.programs.show', $program))
             ->assertOk()
             ->assertSeeText('Rp 12.000.000')
+            ->assertSeeText('Rp 1.500.000')
+            ->assertSeeText('Rp 10.500.000')
             ->assertSee('data-rupiah-input', false);
         $this->assertDatabaseHas('program_verification_vendors', [
             'program_id' => $program->id,
@@ -221,7 +313,7 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ->get(route('superadmin.programs.show', $program))
             ->assertOk()
             ->assertSee('Hasil Verifikasi Program')
-            ->assertSee('Pendidikan vokasi')
+            ->assertSee('Pendidikan Vokasi')
             ->assertSee('PT Vendor Uji')
             ->assertSee('CV Jasa Uji')
             ->assertSee('foto-survei.txt')
@@ -245,11 +337,7 @@ class ProgramSubmissionWorkflowTest extends TestCase
 
         $this->actingAs($this->admin, 'admin')
             ->post(route('admin.programs.tahap2.store', $program), [
-                'kesesuaian_rka' => 'CID',
-                'pilar_verifikasi' => 'Ekonomi',
-                'no_tpb' => 'TPB 4 - Pendidikan Berkualitas',
-                'jenis_program_tpb' => 'Pendidikan vokasi',
-                'sisa_anggaran' => '8.000.000',
+                'program_kerja_id' => $programKerja->id,
                 'kebutuhan_program' => 'Peralatan belajar untuk peserta program.',
                 'lokasi_program' => 'Madiun',
                 'sasaran_program' => 'Siswa sekolah vokasi',
@@ -396,7 +484,7 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ->assertSee('Tanggal Program')
             ->assertSee('Jumlah Dana (Rp)')
             ->assertSee('Nama Kontak Person')
-            ->assertSee('Hukum & Tata Kelola');
+            ->assertDontSee('name="pillar_id"', false);
 
         $this->actingAs($this->admin, 'admin')
             ->post(route('admin.programs.store'), $this->programPayload([
@@ -649,11 +737,11 @@ class ProgramSubmissionWorkflowTest extends TestCase
 
         $program = Program::where('nama_program', 'Program Tiga Tahap')->firstOrFail();
         $program->update(['status' => 'proposal_approve']);
+        $programKerja = $this->programKerja();
 
         $this->actingAs($this->admin, 'admin')
             ->post(route('admin.programs.tahap2.store', $program), [
-                'kesesuaian_rka' => 'CID',
-                'pilar_verifikasi' => 'Sosial',
+                'program_kerja_id' => $programKerja->id,
                 'kebutuhan_program' => 'Kebutuhan program logistik.',
                 'lokasi_program' => 'Madiun',
                 'sasaran_program' => 'Masyarakat',
@@ -735,13 +823,11 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ->assertSeeText('Nominal / Nilai Usulan')
             ->assertSeeText('Rp 1.000')
             ->assertSeeText('Rp 500')
-            ->assertSeeText('Total Nilai Valuasi (Barang & Jasa)')
+            ->assertSeeText('Total Realisasi (Valuasi) (Barang & Jasa)')
             ->assertSeeText('Rp 1.800')
             ->assertSeeText('Total Bantuan Uang Tunai')
             ->assertSeeText('Internal / Pengadaan')
             ->assertSeeText('Tidak berlaku')
-            ->assertSee('grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-200 p-3 md:grid-cols-12', false)
-            ->assertSee('md:col-span-5', false)
             ->assertSeeText('1 Paket')
             ->assertDontSee('Realisasi Anggaran')
             ->assertSeeText('Kursi')
@@ -774,47 +860,79 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ->assertSee('081234567890');
     }
 
-    public function test_tpb_rka_budget_page_saves_distinct_monthly_values(): void
+    public function test_tpb_rka_budget_page_only_exposes_annual_filter(): void
     {
-        $tpb = TpbDashboard::create(['nomor_tpb' => 'TPB 5', 'nama_tpb' => 'Inovasi dan Infrastruktur']);
-        $year = (int) now()->year;
+        $year = 2026;
 
         $this->actingAs($this->admin, 'admin')
-            ->get(route('admin.tpb-rka.index', ['tahun' => $year, 'bulan' => 3]))
+            ->get(route('admin.tpb-rka.index'))
             ->assertOk()
-            ->assertSeeText('Maret '.$year)
-            ->assertSeeText('TPB 5 — Inovasi dan Infrastruktur')
-            ->assertSee('name="bulan"', false);
+            ->assertSeeText('Program Kerja & RKA')
+            ->assertSeeText('Per Tahun')
+            ->assertSee('name="tahun"', false)
+            ->assertDontSee('name="bulan"', false)
+            ->assertDontSee('name="periode"', false)
+            ->assertDontSee('Pagu RKA (Rp)')
+            ->assertDontSee('Realisasi (Rp)')
+            ->assertDontSee('Simpan Pagu RKA')
+            ->assertViewHas('year', $year);
+    }
 
-        foreach ([3 => 12000, 4 => 18000] as $month => $amount) {
-            $this->post(route('admin.tpb-rka.store'), [
-                'tahun' => $year,
-                'bulan' => $month,
-                'budgets' => [
-                    ['tpb_dashboard_id' => $tpb->id, 'pagu_anggaran' => $amount],
-                ],
-            ])->assertRedirect(route('admin.tpb-rka.index', ['tahun' => $year, 'bulan' => $month]));
-        }
+    public function test_tpb_rka_page_hides_legacy_budget_table_and_yearly_budget_submission_still_works(): void
+    {
+        $tpb2 = TpbDashboard::create(['nomor_tpb' => 'TPB 2', 'nama_tpb' => 'Tujuan Dua']);
 
-        $this->assertDatabaseCount('tpb_rka_budgets', 2);
-        $this->assertDatabaseHas('tpb_rka_budgets', [
-            'tpb_dashboard_id' => $tpb->id,
-            'tahun' => $year,
+        TpbRkaBudget::query()->create([
+            'tpb_dashboard_id' => $tpb2->id,
+            'tahun' => 2026,
+            'bulan' => 0,
+            'pagu_anggaran' => 50000,
+        ]);
+        TpbRkaBudget::query()->create([
+            'tpb_dashboard_id' => $tpb2->id,
+            'tahun' => 2026,
             'bulan' => 3,
             'pagu_anggaran' => 12000,
         ]);
+
+        $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.tpb-rka.index', ['tahun' => 2026, 'periode' => 'year']))
+            ->assertOk()
+            ->assertSeeText('Program Kerja & RKA')
+            ->assertSee('Per Tahun')
+            ->assertDontSee('name="bulan"', false)
+            ->assertDontSee('name="periode"', false)
+            ->assertDontSee('Pagu RKA (Rp)')
+            ->assertDontSee('Realisasi (Rp)')
+            ->assertDontSee('Simpan Pagu RKA')
+            ->assertViewHas('year', 2026)
+            ->assertViewHas('programKerjaRows', fn ($rows): bool => $rows->isEmpty());
+
+        $this->post(route('admin.tpb-rka.store'), [
+            'tahun' => 2026,
+            'periode' => 'year',
+            'budgets' => [
+                ['tpb_dashboard_id' => $tpb2->id, 'pagu_anggaran' => 60000],
+            ],
+        ])->assertRedirect(route('admin.tpb-rka.index', ['tahun' => 2026, 'periode' => 'year']));
+
         $this->assertDatabaseHas('tpb_rka_budgets', [
-            'tpb_dashboard_id' => $tpb->id,
-            'tahun' => $year,
-            'bulan' => 4,
-            'pagu_anggaran' => 18000,
+            'tpb_dashboard_id' => $tpb2->id,
+            'tahun' => 2026,
+            'bulan' => 0,
+            'pagu_anggaran' => 60000,
+        ]);
+        $this->assertDatabaseHas('tpb_rka_budgets', [
+            'tpb_dashboard_id' => $tpb2->id,
+            'tahun' => 2026,
+            'bulan' => 3,
+            'pagu_anggaran' => 12000,
         ]);
     }
 
     private function programPayload(array $overrides = []): array
     {
         return array_replace_recursive([
-            'pillar_id' => $this->pillar->id,
             'tipe_kerjasama' => 'PKS',
             'jenis_kerjasama' => 'pks',
             'jenis_pengajuan' => 'proposal_tjsl',
@@ -838,5 +956,22 @@ class ProgramSubmissionWorkflowTest extends TestCase
             ],
             'action' => 'submit',
         ], $overrides);
+    }
+
+    private function programKerja(array $overrides = []): ProgramKerjaRka
+    {
+        return ProgramKerjaRka::query()->create(array_replace([
+            'tahun' => 2026,
+            'pilar' => 'Sosial',
+            'no_tpb' => 4,
+            'nama_tpb' => 'Pendidikan Berkualitas',
+            'nama_program_kerja' => 'Program Pendidikan Sosial',
+            'rka' => 12000000,
+            'jenis_program' => 'CID',
+            'prioritas_bidang' => null,
+            'is_csv' => false,
+            'is_unggulan' => false,
+            'created_by' => $this->admin->id,
+        ], $overrides));
     }
 }

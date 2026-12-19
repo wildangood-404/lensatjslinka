@@ -9,6 +9,7 @@ use App\Models\PumkBriPeriod;
 use App\Models\PumkBriRealization;
 use App\Models\PumkMitra;
 use App\Models\PumkPinjaman;
+use App\Models\ProgramKerjaRka;
 use App\Models\TpbDashboard;
 use App\Models\TpbRkaBudget;
 use App\Models\User;
@@ -88,6 +89,12 @@ class HomeShowcaseTest extends TestCase
                 ->assertSee('home-print-title hidden print:block', false)
                 ->assertSee('printFilterSummary', false)
                 ->assertSee('rounded-2xl border border-l-4 p-5 text-left text-slate-800 shadow-sm', false)
+                ->assertSee('Program Kerja</span>', false)
+                ->assertSee('Realisasi (Dana TJSL)', false)
+                ->assertSee('Realisasi (Valuasi)', false)
+                ->assertSee('Persentase Capaian', false)
+                ->assertSee('percentage(pillar.achievement_percentage)', false)
+                ->assertSee('whitespace-nowrap text-right tabular-nums text-slate-800', false)
                 ->assertSee("'bg-rose-50 border-rose-200 border-l-rose-500': pillar.label === 'Hukum & Tata Kelola'", false)
                 ->assertSee("'bg-amber-50 border-amber-200 border-l-amber-500': pillar.label === 'Ekonomi'", false)
                 ->assertSee("'bg-emerald-50 border-emerald-200 border-l-emerald-500': pillar.label === 'Lingkungan'", false)
@@ -98,12 +105,44 @@ class HomeShowcaseTest extends TestCase
                 ->assertSee("'bg-sky-100 text-sky-700': pillar.label === 'Sosial'", false);
             if ($route === 'admin.home') {
                 $response->assertSee('Non-Prioritas');
+                $html = $response->getContent();
+                $pillarCardsStart = strpos($html, 'class="home-program-pillar-cards');
+                $pillarChartsStart = $pillarCardsStart === false
+                    ? false
+                    : strpos($html, 'class="home-program-charts', $pillarCardsStart);
+                $this->assertNotFalse($pillarCardsStart);
+                $this->assertNotFalse($pillarChartsStart);
+                $this->assertStringNotContainsString(
+                    'Nilai Barang Bekas',
+                    substr($html, $pillarCardsStart, $pillarChartsStart - $pillarCardsStart),
+                );
             }
             preg_match('#<script[^>]*data-home-showcase-data[^>]*>(.*?)</script>#s', $response->getContent(), $matches);
             $showcaseData = json_decode($matches[1] ?? '', true);
-            $expectedReportUrl = $route === 'admin.home' ? route('admin.report-program') : null;
+            $expectedReportUrl = match ($route) {
+                'admin.home' => route('admin.report-program'),
+                'superadmin.home' => route('superadmin.report-program'),
+                default => null,
+            };
             $this->assertSame($expectedReportUrl, $showcaseData['reportUrl'] ?? null);
         }
+    }
+
+    public function test_bri_home_summary_cards_use_updated_labels_and_non_wrapping_amounts(): void
+    {
+        $admin = User::factory()->create([
+            'role' => 'admin',
+            'is_admin' => true,
+            'is_active' => true,
+            'must_change_password' => false,
+        ]);
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.home'))
+            ->assertOk()
+            ->assertSee('RKA Penyaluran Dana PUMK ke BRI')
+            ->assertSee('Total Realisasi Penyaluran Dana ke BRI')
+            ->assertSee('whitespace-nowrap text-xl lg:text-2xl', false);
     }
 
     public function test_public_charts_aggregate_program_regular_umkm_and_bri_data(): void
@@ -163,18 +202,15 @@ class HomeShowcaseTest extends TestCase
         $this->assertSame(1, $data['programs']['total']);
         $this->assertSame(1, $data['programs']['pillars']->firstWhere('label', 'Sosial')['total']);
         $this->assertSame(1000.0, $data['programs']['summary']['cash_real']);
-        $this->assertSame(200.0, $data['programs']['summary']['used_goods_value']);
-        $this->assertSame(500.0, $data['programs']['summary']['goods_services_valuation']);
         $this->assertSame(700.0, $data['programs']['summary']['valuation_total']);
         $this->assertSame(1700.0, $data['programs']['summary']['total_realization']);
         $this->assertSame(1, $data['programs']['summary']['priority_total']);
         $this->assertSame(0.0, $data['programs']['summary']['priority_percent']);
         $this->assertSame(1000.0, $data['programs']['pillars']->firstWhere('label', 'Sosial')['cash_real']);
-        $this->assertSame(200.0, $data['programs']['pillars']->firstWhere('label', 'Sosial')['used_goods_value']);
+        $this->assertSame(700.0, $data['programs']['pillars']->firstWhere('label', 'Sosial')['valuation_total']);
         $this->assertSame('Sosial', $data['programs']['details']->first()['pillar']);
         $this->assertSame(1000.0, $data['programs']['details']->first()['cash_real']);
-        $this->assertSame(500.0, $data['programs']['details']->first()['valuation']);
-        $this->assertSame(200.0, $data['programs']['details']->first()['used_goods_value']);
+        $this->assertSame(700.0, $data['programs']['details']->first()['valuation']);
         $this->assertSame(1, $data['programs']['statuses']->firstWhere('label', 'Dilaksanakan')['total']);
         $this->assertSame(0, app(HomeShowcaseData::class)->build(['is_program_prioritas' => '0'])['programs']['total']);
         $this->assertSame(1, $data['regular']['total_mitra']);
@@ -187,6 +223,85 @@ class HomeShowcaseTest extends TestCase
         $this->assertSame(75000.0, $data['bri']['total_realization']);
         $this->assertSame('2026', $data['bri']['periods'][0]['year']);
         $this->assertSame(1, collect($data['bri']['quality'])->firstWhere('key', 'macet')['total']);
+    }
+
+    public function test_pillar_cards_use_filtered_program_kerja_rka_and_include_legacy_goods_in_valuation(): void
+    {
+        $pillar = Pillar::query()->create([
+            'name' => 'Sosial',
+            'slug' => 'sosial',
+            'color_hex' => '#2563eb',
+        ]);
+        Pillar::query()->create([
+            'name' => 'Ekonomi',
+            'slug' => 'ekonomi',
+            'color_hex' => '#f59e0b',
+        ]);
+        $admin = User::factory()->create(['role' => 'admin', 'must_change_password' => false]);
+        $tpb = TpbDashboard::query()->create(['nomor_tpb' => 'TPB 1', 'nama_tpb' => 'Tanpa Kemiskinan']);
+        $makeProgramKerja = function (int $year, string $pilar, ?string $priority, int $rka) use ($admin): ProgramKerjaRka {
+            return ProgramKerjaRka::query()->create([
+                'tahun' => $year,
+                'pilar' => $pilar,
+                'no_tpb' => 1,
+                'nama_tpb' => 'Tanpa Kemiskinan',
+                'nama_program_kerja' => 'Program '.$pilar,
+                'rka' => $rka,
+                'jenis_program' => 'CID',
+                'prioritas_bidang' => $priority,
+                'is_csv' => false,
+                'is_unggulan' => false,
+                'created_by' => $admin->id,
+            ]);
+        };
+        $selectedWork = $makeProgramKerja(2026, 'Sosial', 'Pendidikan', 5000);
+        $makeProgramKerja(2026, 'Sosial', null, 12000);
+        $makeProgramKerja(2025, 'Sosial', 'Pendidikan', 2000);
+        $makeProgramKerja(2026, 'Ekonomi', 'Pendidikan', 0);
+
+        $program = Program::query()->create([
+            'slug' => 'program-pilar-filtered-home',
+            'pillar_id' => $pillar->id,
+            'program_kerja_id' => $selectedWork->id,
+            'nama_program' => 'Program Pilar Filtered',
+            'deskripsi_program' => 'Deskripsi',
+            'sasaran_program' => 'Sasaran',
+            'lokasi_program' => 'Madiun',
+            'mitra_program' => 'Mitra',
+            'tanggal_program' => '2026-03-10',
+            'realisasi_bantuan_uang_tunai' => 1000,
+            'nilai_valuasi_program' => 500,
+            'nilai_uang_barang_bekas' => 200,
+            'is_program_prioritas' => true,
+            'tujuan_program' => 'Tujuan',
+            'status' => 'pelaksanaan',
+            'created_by' => $admin->id,
+        ]);
+        $program->tpbAllocations()->create([
+            'tpb_dashboard_id' => $tpb->id,
+            'tahun' => 2026,
+            'rencana_anggaran' => 5000,
+            'realisasi_anggaran' => 1000,
+        ]);
+
+        $pillars = app(HomeShowcaseData::class)->build([
+            'tahun' => 2026,
+            'bulan' => 3,
+            'tpb_dashboard_id' => $tpb->id,
+            'is_program_prioritas' => '1',
+        ])['programs']['pillars'];
+        $social = $pillars->firstWhere('label', 'Sosial');
+        $economy = $pillars->firstWhere('label', 'Ekonomi');
+
+        $this->assertSame(1, $social['program_kerja_count']);
+        $this->assertSame(5000.0, $social['rka_budget']);
+        $this->assertSame(1000.0, $social['cash_real']);
+        $this->assertSame(700.0, $social['valuation_total']);
+        $this->assertSame(1700.0, $social['realized_total']);
+        $this->assertSame(34.0, $social['achievement_percentage']);
+        $this->assertSame(1, $economy['program_kerja_count']);
+        $this->assertSame(0.0, $economy['rka_budget']);
+        $this->assertSame(0, $economy['achievement_percentage']);
     }
 
     public function test_home_showcase_uses_monthly_tpb_budgets_and_yearly_totals(): void

@@ -116,7 +116,12 @@ class PumkCollectibilitySummaryService
      * @param  array<string, mixed>  $filters
      * @return array{ids:list<int>,summary:array{nominal:array<string,string>,subtotal:string,unknown_balances:int,cache_differences:int,status_flag_mismatches:int}}
      */
-    public function matchingLoanIdsWithSummary(array $filters, string $category, string $mitraCategory = 'reguler'): array
+    public function matchingLoanIdsWithSummary(
+        array $filters,
+        string $category,
+        string $mitraCategory = 'reguler',
+        ?string $rescheduleStatus = null,
+    ): array
     {
         if (! in_array($category, self::CATEGORIES, true)) {
             throw new InvalidArgumentException('Kategori kolektibilitas tidak dikenal.');
@@ -127,11 +132,13 @@ class PumkCollectibilitySummaryService
         $unknownBalances = 0;
         $cacheDifferences = 0;
         $this->recapScope($this->ownerScope($filters, $mitraCategory))
-            ->with(['saldoAwal', 'angsuran'])
-            ->chunkById(200, function ($loans) use ($category, &$ids, &$amounts, &$unknownBalances, &$cacheDifferences): void {
+            ->with(['saldoAwal', 'angsuran', 'rescheduleVersions', 'mitra'])
+            ->chunkById(200, function ($loans) use ($category, $rescheduleStatus, &$ids, &$amounts, &$unknownBalances, &$cacheDifferences): void {
                 foreach ($loans as $loan) {
                     $position = $this->positionForLoan($loan);
-                    if ($position['category'] !== $category) {
+                    if ($position['category'] !== $category
+                        || ($rescheduleStatus !== null
+                            && PumkRescheduleStatus::statusForLoan($loan, (string) ($loan->mitra?->nama_mitra ?? '')) !== $rescheduleStatus)) {
                         continue;
                     }
                     $ids[] = $loan->id;

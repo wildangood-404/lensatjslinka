@@ -6,6 +6,7 @@ use App\Models\PumkMitra;
 use App\Models\PumkPinjaman;
 use App\Models\PumkPinjamanDokumen;
 use App\Models\PumkSektorUsaha;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -19,14 +20,26 @@ class PumkMitraPages
             'wilayah' => ['nullable', 'string', 'max:255'],
             'sektor' => ['nullable', 'integer', 'exists:pumk_sektor_usaha,id'],
             'kolektibilitas' => ['nullable', Rule::in($this->collectibilityValues())],
+            'status_reschedule' => ['nullable', Rule::in(array_keys(PumkRescheduleStatus::options()))],
             'status' => ['nullable', Rule::in(['aktif', 'lunas', 'semua'])],
         ]);
         $statusFilter = $filters['status'] ?? 'aktif';
         $selectedCollectibility = $filters['kolektibilitas'] ?? null;
+        $selectedRescheduleStatus = $filters['status_reschedule'] ?? null;
         $selectedRecap = $selectedCollectibility !== null
-            ? $collectibilitySummary->matchingLoanIdsWithSummary($filters, $selectedCollectibility, $sourceCategory)
+            ? $collectibilitySummary->matchingLoanIdsWithSummary($filters, $selectedCollectibility, $sourceCategory, $selectedRescheduleStatus)
             : null;
         $matchingLoanIds = $selectedRecap['ids'] ?? null;
+        $applyLoanFilters = function ($query) use ($statusFilter, $matchingLoanIds, $selectedRescheduleStatus): void {
+            $query
+                ->with(['saldoAwal', 'angsuran', 'closures', 'classificationHistory', 'rescheduleVersions'])
+                ->when($statusFilter === 'aktif', fn (Builder $loan) => $loan->where('status', PumkPinjaman::STATUS_AKTIF)->where('is_active', true))
+                ->when($statusFilter === 'lunas', fn (Builder $loan) => $loan->where('status', PumkPinjaman::STATUS_LUNAS))
+                ->when($matchingLoanIds !== null, fn (Builder $loan) => $loan->whereIn('id', $matchingLoanIds))
+                ->when($selectedRescheduleStatus !== null, fn (Builder $loan) => PumkRescheduleStatus::constrainQuery($loan, $selectedRescheduleStatus))
+                ->latest('tanggal_pencairan')
+                ->latest('id');
+        };
 
         $mitraQuery = PumkMitra::query()
             ->where('kategori_binaan', $sourceCategory)
@@ -34,13 +47,7 @@ class PumkMitraPages
             ->with([
                 'wilayah:id,nama',
                 'sektorUsaha:id,nama',
-                'pinjaman' => fn ($query) => $query
-                    ->with(['saldoAwal', 'angsuran', 'closures', 'classificationHistory'])
-                    ->when($statusFilter === 'aktif', fn ($loan) => $loan->where('status', PumkPinjaman::STATUS_AKTIF)->where('is_active', true))
-                    ->when($statusFilter === 'lunas', fn ($loan) => $loan->where('status', PumkPinjaman::STATUS_LUNAS))
-                    ->when($matchingLoanIds !== null, fn ($loan) => $loan->whereIn('id', $matchingLoanIds))
-                    ->latest('tanggal_pencairan')
-                    ->latest('id'),
+                'pinjaman' => $applyLoanFilters,
             ])
             ->when($statusFilter === 'aktif', fn ($query) => $query->whereHas('pinjamanAktif'))
             ->when($statusFilter === 'lunas', fn ($query) => $query
@@ -68,6 +75,7 @@ class PumkMitraPages
                     ->when($statusFilter === 'aktif', fn ($loan) => $loan->where('status', PumkPinjaman::STATUS_AKTIF)->where('is_active', true))
                     ->when($statusFilter === 'lunas', fn ($loan) => $loan->where('status', PumkPinjaman::STATUS_LUNAS)));
             })
+            ->when($selectedRescheduleStatus !== null, fn ($query) => $query->whereHas('pinjaman', $applyLoanFilters))
             ->orderBy('nama_mitra');
 
         $mitraList = $mitraQuery->paginate(15)->withQueryString();
@@ -76,6 +84,10 @@ class PumkMitraPages
                 $position = $collectibilitySummary->positionForLoan($pinjaman);
                 $pinjaman->setAttribute('rekap_category', $position['category']);
                 $pinjaman->setAttribute('rekap_balance', $position['balance']);
+                $pinjaman->setAttribute(
+                    'reschedule_category',
+                    PumkRescheduleStatus::statusForLoan($pinjaman, $mitra->nama_mitra),
+                );
             }
         }
 
@@ -83,6 +95,8 @@ class PumkMitraPages
             'mitraList' => $mitraList,
             'collectibilitySummary' => $selectedRecap['summary'] ?? null,
             'selectedCollectibility' => $selectedCollectibility,
+            'selectedRescheduleStatus' => $selectedRescheduleStatus,
+            'rescheduleStatusOptions' => PumkRescheduleStatus::options(),
             'sektorList' => PumkSektorUsaha::query()->where('is_active', true)->orderBy('nama')->get(['id', 'nama']),
             'collectibilityOptions' => $this->collectibilityOptions(),
             'statusFilter' => $statusFilter,
@@ -160,10 +174,14 @@ class PumkMitraPages
 
     private function formData(PumkMitra $mitra, PumkPinjaman $pinjaman, string $sourceCategory): array
     {
+        $pinjaman->loadMissing('rescheduleVersions');
+
         return [
             'mitra' => $mitra,
             'pinjaman' => $pinjaman,
             'sourceCategory' => $sourceCategory,
+            'selectedRescheduleStatus' => PumkRescheduleStatus::statusForLoan($pinjaman, $mitra->nama_mitra),
+            'rescheduleStatusOptions' => PumkRescheduleStatus::options(),
             'sektorList' => PumkSektorUsaha::query()->where('is_active', true)->orderBy('nama')->get(['id', 'nama']),
             'documentTypes' => PumkPinjamanDokumen::TYPES,
             'contractDocuments' => $pinjaman->exists

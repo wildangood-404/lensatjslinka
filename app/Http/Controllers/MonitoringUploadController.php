@@ -11,8 +11,11 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use InvalidArgumentException;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class MonitoringUploadController extends Controller
@@ -29,6 +32,33 @@ class MonitoringUploadController extends Controller
             'template-snapshot-pumk-bri.xlsx',
             ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
         );
+    }
+
+    public function downloadTjslTemplate(): StreamedResponse
+    {
+        return response()->streamDownload(function (): void {
+            $spreadsheet = new Spreadsheet;
+            $firstSheet = true;
+            foreach (MonitoringExcelImport::HEADERS as $sheetName => $headers) {
+                if (! in_array($sheetName, ['Pilar', 'Wilayah', 'BidangPrioritas', 'TPB'], true)) {
+                    continue;
+                }
+
+                $sheet = $firstSheet ? $spreadsheet->getActiveSheet() : $spreadsheet->createSheet();
+                $firstSheet = false;
+                $sheet->setTitle($sheetName);
+                $sheet->fromArray($headers, null, 'A1');
+                $sheet->freezePane('A2');
+                $lastColumn = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));
+                $sheet->setAutoFilter('A1:'.$lastColumn.'1');
+            }
+
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, 'template-monitoring-tjsl.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
     }
 
     public function store(
@@ -93,13 +123,13 @@ class MonitoringUploadController extends Controller
         $failed = 0;
         $skipped = 0;
         $needsReview = 0;
+        $details = [];
         foreach ($summary as $result) {
-            $status = $result['status'];
-            $successful += (int) ($status === 'imported'
-                || (in_array($status, ['success', 'partial'], true) && $result['berhasil'] > 0));
-            $failed += (int) in_array($status, ['failed', 'partial', 'needs_review'], true);
-            $skipped += (int) in_array($status, ['skipped', 'ignored'], true);
-            $needsReview += (int) ($status === 'needs_review');
+            $successful += (int) ($result['imported'] ?? $result['berhasil'] ?? 0);
+            $failed += (int) ($result['failed'] ?? $result['gagal'] ?? 0);
+            $skipped += (int) ($result['skipped'] ?? $result['dilewati'] ?? 0);
+            $needsReview += (int) (($result['status'] ?? '') === 'needs_review');
+            array_push($details, ...($result['rows'] ?? []));
         }
 
         $level = $successful > 0
@@ -135,6 +165,10 @@ class MonitoringUploadController extends Controller
                 'type' => $validated['import_type'],
                 'level' => $level,
                 'message' => $message,
+                'imported' => $successful,
+                'skipped' => $skipped,
+                'failed' => $failed,
+                'rows' => $details,
                 'summary' => $summary,
             ]);
     }

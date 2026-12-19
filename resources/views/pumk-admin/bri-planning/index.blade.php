@@ -1,4 +1,4 @@
-<x-layouts.pumk-admin title="RKA & Realisasi PUMK BRI">
+<x-layouts.admin title="RKA & Realisasi PUMK BRI">
     @php($suggestedYear = $years->isEmpty() ? max(2026, now()->year) : min(2100, (int) $years->max() + 1))
     <div class="pumk-page bri-plan">
         <div class="bri-plan-head">
@@ -87,4 +87,4 @@
         yearDialog?.addEventListener('click',function(event){if(event.target===yearDialog){yearDialog.close();}});
         @if($errors->has('tahun_baru')) yearDialog?.showModal(); @endif
     </script>
-</x-layouts.pumk-admin>
+</x-layouts.admin>

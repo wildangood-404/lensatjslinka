@@ -64,6 +64,7 @@ class PumkMitraInput
             'total_sisa' => ['nullable', 'numeric'],
             'denda' => ['nullable', 'numeric', 'min:0'],
             'status_pinjaman' => ['nullable', 'in:aktif,lunas,reschedule,bermasalah'],
+            'status_reschedule' => ['nullable', 'in:normal,reschedule_1,reschedule_2,reschedule_3,reconditioning'],
             ...$this->addressRules(),
             'dokumen_spj_awal' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:'.config('pumk.contract_document_max_kb')],
             'dokumen_reschedule_1' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:'.config('pumk.contract_document_max_kb')],
@@ -162,6 +163,7 @@ class PumkMitraInput
             'total_sisa' => $data['total_sisa'] ?? null,
             'denda' => $data['denda'] ?? '0.00',
             'status_pinjaman' => $data['status_pinjaman'] ?? 'aktif',
+            'status_reschedule' => $data['status_reschedule'] ?? 'normal',
         ];
     }
 

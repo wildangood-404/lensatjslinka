@@ -12,9 +12,24 @@ class PumkBriIdentityMatcher
     /** @param array<string, mixed> $left @param array<string, mixed> $right */
     public function compareSourceProfiles(array $left, array $right): string
     {
-        $comparison = $this->compare($left, $right, false);
+        return $this->sourceDuplicateKey($left) === $this->sourceDuplicateKey($right)
+            ? 'match'
+            : 'unrelated';
+    }
 
-        return $comparison === 'same_facility' ? 'match' : ($comparison === 'uncertain' ? 'uncertain' : 'unrelated');
+    /** @param array<string, mixed> $source */
+    public function sourceDuplicateKey(array $source): string
+    {
+        $name = mb_strtolower(trim((string) ($source['nama_mitra_binaan'] ?? $source['nama_mitra'] ?? '')));
+        $unit = trim((string) ($source['kode_unit'] ?? ''));
+        $date = trim((string) ($source['tanggal_realisasi'] ?? $source['tanggal_pencairan_sumber'] ?? ''));
+
+        return hash('sha256', serialize([
+            $name,
+            $unit !== '' ? $unit : null,
+            $date !== '' ? $date : null,
+            $this->normalized($source['jumlah_realisasi'] ?? $source['pinjaman'] ?? null),
+        ]));
     }
 
     /**
@@ -99,6 +114,21 @@ class PumkBriIdentityMatcher
             return 'unrelated';
         }
 
+        $sourceAmount = $this->normalized($source['pinjaman'] ?? $source['jumlah_realisasi'] ?? null);
+        $profileAmount = $this->normalized($profile['pinjaman'] ?? $profile['jumlah_realisasi'] ?? null);
+        $sourceDate = $this->normalizedDate($source['tanggal_pencairan_sumber'] ?? $source['tanggal_realisasi'] ?? null);
+        $profileDate = $this->normalizedDate($profile['tanggal_pencairan_sumber'] ?? $profile['tanggal_realisasi'] ?? null);
+        $differentFacilityKey = ($sourceAmount !== null && $profileAmount !== null && $sourceAmount !== $profileAmount)
+            || ($sourceDate !== null && $profileDate !== null && $sourceDate !== $profileDate);
+        if ($differentFacilityKey) {
+            $sourceRegion = $this->normalized($source['wilayah'] ?? null);
+            $profileRegion = $this->normalized($profile['wilayah'] ?? null);
+            $sameRegion = $sourceRegion === $profileRegion
+                || ! $this->bothPresent($source, $profile, 'wilayah');
+
+            return $sameRegion ? 'same_partner' : 'unrelated';
+        }
+
         $same = [];
         $different = [];
         foreach (['wilayah', 'sektor_usaha', 'pinjaman', 'tenor_raw'] as $field) {
@@ -114,7 +144,6 @@ class PumkBriIdentityMatcher
             }
         }
 
-        // Alamat dan kedua tanggal sengaja tidak menjadi penentu identitas.
         if ($different === []
             && count(array_intersect($same, ['wilayah', 'pinjaman', 'tenor_raw'])) >= 2
             && in_array('pinjaman', $same, true)) {
@@ -149,6 +178,7 @@ class PumkBriIdentityMatcher
             'pinjaman' => $snapshot->pinjaman_sumber,
             'tenor_raw' => $snapshot->tenor_sumber,
             'kode_unit' => $snapshot->kode_unit,
+            'tanggal_pencairan_sumber' => $snapshot->tanggal_pencairan_sumber,
         ];
     }
 
@@ -177,6 +207,15 @@ class PumkBriIdentityMatcher
         $value = $this->normalized($value);
 
         return $value === null ? null : (preg_replace('/\s+(?=\*+$)/u', '', $value) ?? $value);
+    }
+
+    private function normalizedDate(mixed $value): ?string
+    {
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        return $this->normalized($value);
     }
 
     private function legacyNameMatches(string $source, string $legacy): bool

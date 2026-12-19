@@ -179,6 +179,9 @@ Alpine.data('homeShowcase', (root) => ({
     rupiah(value) {
         return window.formatRupiahAmount(value);
     },
+    percentage(value) {
+        return `${new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number(value) || 0)}%`;
+    },
     destroyCharts() {
         (homeCharts.get(this.root) || []).forEach((chart) => {
             chart.stop();
@@ -235,19 +238,14 @@ Alpine.data('homeShowcase', (root) => ({
                 },
             });
             make('program-pillar-budget', 'bar', labels(this.programs.pillars), [{
-                label: 'Uang Real',
+                label: 'Realisasi (Dana TJSL)',
                 data: this.programs.pillars.map((pillar) => pillar.cash_real),
                 backgroundColor: '#2563eb',
                 borderRadius: 4,
             }, {
-                label: 'Nilai Valuasi',
-                data: this.programs.pillars.map((pillar) => pillar.goods_services_valuation),
+                label: 'Realisasi (Valuasi)',
+                data: this.programs.pillars.map((pillar) => pillar.valuation_total),
                 backgroundColor: '#10b981',
-                borderRadius: 4,
-            }, {
-                label: 'Nilai Barang Bekas',
-                data: this.programs.pillars.map((pillar) => pillar.used_goods_value),
-                backgroundColor: '#f59e0b',
                 borderRadius: 4,
             }], {
                 indexAxis: 'y',
@@ -265,9 +263,8 @@ Alpine.data('homeShowcase', (root) => ({
             });
             const monthly = this.programs.monthly_realization || [];
             make('program-monthly-realization', 'bar', monthly.map((month) => month.label), [
-                { label: 'Uang Real', data: monthly.map((month) => month.cash_real), backgroundColor: '#2563eb' },
-                { label: 'Nilai Valuasi', data: monthly.map((month) => month.valuation), backgroundColor: '#10b981' },
-                { label: 'Nilai Barang Bekas', data: monthly.map((month) => month.used_goods_value), backgroundColor: '#f59e0b' },
+                { label: 'Realisasi (Dana TJSL)', data: monthly.map((month) => month.cash_real), backgroundColor: '#2563eb' },
+                { label: 'Realisasi (Valuasi)', data: monthly.map((month) => month.valuation), backgroundColor: '#10b981' },
                 { label: 'Realisasi Alokasi Lainnya', data: monthly.map((month) => month.other_realization), backgroundColor: '#64748b' },
             ], {
                 scales: {
@@ -335,8 +332,8 @@ Alpine.data('homeShowcase', (root) => ({
         } else {
             const periods = this.bri.periods || [];
             make('bri-periods', 'bar', periods.map((period) => period.year), [
-                { label: 'Anggaran RKA', data: periods.map((period) => period.rka), backgroundColor: '#f59e0b', borderRadius: 5 },
-                { label: 'Realisasi', data: periods.map((period) => period.realization), backgroundColor: '#2563eb', borderRadius: 5 },
+                { label: 'RKA Penyaluran Dana PUMK ke BRI', data: periods.map((period) => period.rka), backgroundColor: '#f59e0b', borderRadius: 5 },
+                { label: 'Total Realisasi Penyaluran Dana ke BRI', data: periods.map((period) => period.realization), backgroundColor: '#2563eb', borderRadius: 5 },
             ], {
                 scales: {
                     x: { beginAtZero: true },
@@ -360,9 +357,194 @@ Alpine.data('homeShowcase', (root) => ({
     },
 }));
 
+function initializeProgramReportChart() {
+    const panel = document.querySelector('.program-report-dynamic-chart');
+    const dataElement = document.querySelector('[data-report-chart-data]');
+    const definitionsElement = document.querySelector('[data-report-chart-definitions]');
+    const canvas = panel?.querySelector('[data-report-chart-canvas]');
+    const canvasWrap = panel?.querySelector('[data-report-chart-canvas-wrap]');
+    const emptyState = panel?.querySelector('[data-report-chart-empty]');
+    const title = panel?.querySelector('[data-report-chart-title]');
+    const description = panel?.querySelector('[data-report-chart-description]');
+    const limitControl = panel?.querySelector('[data-report-chart-limit-control]');
+    const styleControl = panel?.querySelector('[data-report-chart-style-control]');
+    if (!panel || !dataElement || !definitionsElement || !canvas || !canvasWrap || !emptyState || !title || !description) return;
+
+    const data = JSON.parse(dataElement.textContent || '{}');
+    const definitions = JSON.parse(definitionsElement.textContent || '{}');
+    const currency = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+    const percentage = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const limitButtons = Array.from(panel.querySelectorAll('[data-report-chart-limit]'));
+    const styleButtons = Array.from(panel.querySelectorAll('[data-report-chart-style]'));
+    let chart = null;
+    let chartType = panel.dataset.reportChartType || 'program';
+    let showAll = false;
+    let trendStyle = 'line';
+
+    const rupiah = (value) => `Rp ${currency.format(Number(value) || 0)}`;
+    const shortLabel = (label) => label.length > 45 ? `${label.slice(0, 42)}...` : label;
+    const isTrend = (type) => type === 'year' || type === 'month';
+
+    function setPressed(buttons, selectedValue, dataKey) {
+        buttons.forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset[dataKey] === selectedValue));
+        });
+    }
+
+    function render(type) {
+        chartType = definitions[type] ? type : 'program';
+        const allRows = data[chartType] || [];
+        const trend = isTrend(chartType);
+        const orderedRows = trend
+            ? allRows
+            : [...allRows].sort((left, right) => Math.max(Number(right.planned) || 0, Number(right.realized) || 0)
+                - Math.max(Number(left.planned) || 0, Number(left.realized) || 0));
+        const rows = !trend && !showAll ? orderedRows.slice(0, 8) : orderedRows;
+        const labels = rows.map((row) => shortLabel(String(row.label || '')));
+        const line = trend && trendStyle === 'line';
+        const singleSeries = ['year', 'month', 'region'].includes(chartType);
+        const datasets = singleSeries
+            ? [{
+                label: 'Total Realisasi',
+                data: rows.map((row) => Number(row.realized) || 0),
+                backgroundColor: '#14b8a6',
+                borderColor: '#14b8a6',
+                borderWidth: line ? 3 : 0,
+                borderRadius: line ? 0 : 6,
+                borderSkipped: false,
+                fill: false,
+                tension: line ? 0.35 : 0,
+                pointRadius: line ? 4 : 0,
+                pointHoverRadius: line ? 6 : 0,
+            }]
+            : [{
+                label: 'RKA',
+                data: rows.map((row) => Number(row.planned) || 0),
+                backgroundColor: '#1e3a8a',
+                borderColor: '#1e3a8a',
+                borderRadius: 6,
+                borderSkipped: false,
+            }, {
+                label: 'Total Realisasi',
+                data: rows.map((row) => Number(row.realized) || 0),
+                backgroundColor: '#14b8a6',
+                borderColor: '#14b8a6',
+                borderRadius: 6,
+                borderSkipped: false,
+            }];
+        const datasetsWithTypes = datasets.map((dataset) => ({
+            ...dataset,
+            type: trend ? (line ? 'line' : 'bar') : 'bar',
+        }));
+        const options = {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 600, easing: 'easeOutQuart' },
+            indexAxis: trend ? 'x' : 'y',
+            interaction: { mode: 'nearest', intersect: true },
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'bottom',
+                    labels: { usePointStyle: true, padding: 18, color: '#334155', font: { family: 'Poppins', weight: '600' } },
+                },
+                tooltip: {
+                    backgroundColor: '#0f172a',
+                    titleColor: '#f8fafc',
+                    bodyColor: '#e2e8f0',
+                    borderColor: '#334155',
+                    borderWidth: 1,
+                    padding: 12,
+                    cornerRadius: 10,
+                    displayColors: false,
+                    callbacks: {
+                        title: (items) => {
+                            const row = rows[items[0]?.dataIndex];
+                            if (!row) return '';
+                            const tpb = String(row.tpb || '').trim();
+                            return `${row.name || row.label}${tpb ? ` · ${tpb.toUpperCase().startsWith('TPB') ? tpb : `TPB ${tpb}`}` : ''}`;
+                        },
+                        beforeBody: (items) => {
+                            const row = rows[items[0]?.dataIndex];
+                            if (!row) return [];
+                            const planned = Number(row.planned) || 0;
+                            const realized = Number(row.realized) || 0;
+                            const absorption = planned > 0 ? realized / planned * 100 : 0;
+
+                            return [
+                                `RKA: ${rupiah(planned)}`,
+                                `Realisasi (Dana TJSL): ${rupiah(row.cash)}`,
+                                `Realisasi (Valuasi): ${rupiah(row.valuation)}`,
+                                `Total Realisasi: ${rupiah(realized)} (${percentage.format(absorption)}%)`,
+                            ];
+                        },
+                        label: () => [],
+                    },
+                },
+            },
+            scales: trend
+                ? {
+                    x: { grid: { display: false }, ticks: { color: '#475569', font: { family: 'Poppins' } } },
+                    y: { beginAtZero: true, ticks: { color: '#475569', callback: (value) => rupiah(value), font: { family: 'Poppins' } } },
+                }
+                : {
+                    x: { beginAtZero: true, ticks: { color: '#475569', callback: (value) => rupiah(value), font: { family: 'Poppins' } } },
+                    y: {
+                        grid: { display: false },
+                        ticks: {
+                            color: '#475569',
+                            callback(value) {
+                                return shortLabel(String(this.getLabelForValue(value)));
+                            },
+                            font: { family: 'Poppins', size: 11 },
+                        },
+                    },
+                },
+        };
+        const [heading, subheading] = definitions[chartType];
+        title.textContent = heading;
+        description.textContent = subheading;
+        panel.setAttribute('aria-label', `${heading}. ${subheading}`);
+        canvas.setAttribute('aria-label', heading);
+        canvasWrap.hidden = rows.length === 0;
+        emptyState.hidden = rows.length > 0;
+        if (limitControl) limitControl.hidden = trend;
+        if (styleControl) styleControl.hidden = !trend;
+        setPressed(limitButtons, showAll ? 'all' : '8', 'reportChartLimit');
+        setPressed(styleButtons, trendStyle, 'reportChartStyle');
+        canvasWrap.style.height = `${Math.max(380, rows.length * 32 + 100)}px`;
+
+        if (!chart) {
+            chart = new Chart(canvas, { type: 'bar', data: { labels, datasets: datasetsWithTypes }, options });
+            return;
+        }
+
+        chart.data.labels = labels;
+        chart.data.datasets = datasetsWithTypes;
+        chart.options.indexAxis = options.indexAxis;
+        chart.options.scales = options.scales;
+        chart.options.plugins = options.plugins;
+        chart.options.animation = options.animation;
+        chart.options.interaction = options.interaction;
+        chart.update();
+    }
+
+    limitButtons.forEach((button) => button.addEventListener('click', () => {
+        showAll = button.dataset.reportChartLimit === 'all';
+        render(chartType);
+    }));
+    styleButtons.forEach((button) => button.addEventListener('click', () => {
+        trendStyle = button.dataset.reportChartStyle;
+        render(chartType);
+    }));
+    document.addEventListener('report-chart:change', (event) => render(event.detail?.type));
+    render(chartType);
+}
+
 Alpine.start();
 
 document.addEventListener('DOMContentLoaded', () => {
+    initializeProgramReportChart();
     document.querySelectorAll('[data-pillar-hero]').forEach((hero) => {
         const slides = JSON.parse(hero.dataset.slides || '[]');
         const title = hero.querySelector('[data-pillar-title]');

@@ -70,7 +70,7 @@
                             <strong>{{ $item->pillar?->name }}</strong>
                             <span>{{ number_format($item->total, 0, ',', '.') }} program · Klik untuk rincian</span>
                             <b>Realisasi Program {{ $formatRupiah($item->program_realized_total) }}</b>
-                            <span>Uang Real {{ $formatRupiah($item->cash_real) }} · Nilai Valuasi {{ $formatRupiah($item->valuation_total) }}</span>
+                            <span>Realisasi (Dana TJSL) {{ $formatRupiah($item->cash_real) }} · Realisasi (Valuasi) {{ $formatRupiah($item->valuation_total) }}</span>
                         </a>
                     @endforeach
                 </div>
@@ -86,11 +86,11 @@
                             <strong>{{ $formatRupiah($rkaRealized) }}</strong>
                         </article>
                         <article class="report-total-card">
-                            <span>Uang Real</span>
+                            <span>Realisasi (Dana TJSL)</span>
                             <strong>{{ $formatRupiah($totalCashReal) }}</strong>
                         </article>
                         <article class="report-total-card">
-                            <span>Nilai Valuasi</span>
+                            <span>Realisasi (Valuasi)</span>
                             <strong>{{ $formatRupiah($totalValuation) }}</strong>
                         </article>
                         <article class="report-total-card">
@@ -182,7 +182,7 @@
                         <h3 class="report-card-title">Rincian Program — {{ $selectedPillarModel?->name }}</h3>
                         <div class="report-table-wrap">
                             <table class="report-table">
-                                <thead><tr><th>Nama Program</th><th>Tanggal</th><th>Prioritas</th><th>Uang Real</th><th>Nilai Valuasi</th><th>Total Realisasi</th></tr></thead>
+                                <thead><tr><th>Nama Program</th><th>Tanggal</th><th>Prioritas</th><th>Realisasi (Dana TJSL)</th><th>Realisasi (Valuasi)</th><th>Total Realisasi</th></tr></thead>
                                 <tbody>
                                     @forelse($pillarDetails as $row)
                                         <tr>

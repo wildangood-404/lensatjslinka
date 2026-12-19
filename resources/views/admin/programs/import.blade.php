@@ -21,19 +21,21 @@
             </div>
         @endif
 
-        <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 class="text-lg font-semibold text-slate-900">Format file</h2>
-            <ul class="mt-3 list-inside list-disc space-y-1 text-sm text-slate-600">
-                <li>Gunakan worksheet <strong>Program TJSL 2026</strong> atau worksheet pertama.</li>
-                <li>Tanggal Program harus berada pada tahun 2026. Format tanggal yang didukung: YYYY-MM-DD atau DD/MM/YYYY.</li>
-                <li>Kolom Status memakai salah satu kode berikut: <code>{{ implode(', ', $statuses) }}</code>; kosong berarti <code>draft</code>.</li>
-                <li>Prioritas diisi Ya/Tidak. Anggaran boleh berupa angka atau nominal dengan pemisah ribuan.</li>
-                <li>Maksimal 1.000 baris dan ukuran file 10 MB. Program dengan nama dan tanggal yang sudah ada akan dilewati.</li>
-            </ul>
-            <a href="{{ route('admin.programs.import.template') }}" class="mt-5 inline-flex rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800">
-                Unduh Template Excel
-            </a>
+        <details class="rounded-xl border border-blue-200 bg-blue-50/70 p-5">
+            <summary class="cursor-pointer text-lg font-semibold text-blue-950">Panduan Pengisian Excel</summary>
+            <div class="mt-4 space-y-3 text-sm leading-6 text-blue-900">
+                <a href="{{ route('admin.programs.import.template') }}" class="inline-flex rounded-lg bg-blue-700 px-4 py-2.5 font-semibold text-white hover:bg-blue-800">
+                    Download Template Excel
+                </a>
+                <p>Gunakan .xlsx, .xls, atau .csv, maksimal 10 MB dan 1.000 baris. Jangan mengubah, menghapus, atau memindahkan header pada baris 1. Tanggal harus berada pada tahun 2026 dan memakai format <code>YYYY-MM-DD</code> (DD/MM/YYYY juga diterima). Isi nominal dengan angka saja tanpa titik, koma, atau simbol Rp.</p>
+                <p><strong>Wajib:</strong> Tanggal Program, Pilar, Nama Program, Deskripsi Program, Sasaran Program, Lokasi Program, Status, dan Prioritas. Slug yang dibuat dari Nama Program dan Tanggal Program dibatasi maksimal 200 karakter.</p>
+                <p><strong>Opsional:</strong> Mitra Program, Tujuan Program, Rencana Anggaran, dan Realisasi Anggaran. Prioritas menerima Ya/Tidak, true/false, atau 1/0. Status: <code>{{ implode(', ', $statuses) }}</code>; sel kosong menjadi <code>draft</code>.</p>
+                <p>Gunakan nama atau slug Pilar yang terdaftar. Baris dengan kombinasi Nama Program dan Tanggal yang sudah ada akan dilewati; nominal berbeda tidak mengubah aturan duplikat modul ini. Periksa tabel hasil untuk memperbaiki baris tanpa mengubah header.</p>
+            </div>
+        </details>
 
+        <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 class="text-lg font-semibold text-slate-900">Upload File Excel</h2>
             <form method="POST" action="{{ route('admin.programs.import.store') }}" enctype="multipart/form-data" class="mt-6 border-t border-slate-200 pt-5">
                 @csrf
                 <label for="import_file" class="mb-2 block text-sm font-semibold text-slate-800">Pilih file Excel atau CSV</label>
@@ -45,29 +47,7 @@
         </section>
 
         @if($result = session('import_result'))
-            <section class="mt-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-live="polite">
-                <h2 class="text-lg font-semibold text-slate-900">Hasil Import</h2>
-                <p class="mt-2 text-sm text-slate-700">
-                    {{ $result['imported'] }} berhasil,
-                    {{ $result['skipped'] }} dilewati,
-                    {{ $result['failed'] }} gagal.
-                </p>
-                @if($result['rows'] !== [])
-                    <div class="mt-4 overflow-x-auto">
-                        <table class="min-w-full border-collapse text-left text-sm">
-                            <thead><tr class="bg-slate-100"><th class="border px-3 py-2">Baris Excel</th><th class="border px-3 py-2">Pesan</th></tr></thead>
-                            <tbody>
-                                @foreach($result['rows'] as $row)
-                                    <tr>
-                                        <td class="border px-3 py-2 font-semibold">{{ $row['row'] }}</td>
-                                        <td class="border px-3 py-2">{{ $row['message'] }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
-            </section>
+            <x-import-result-summary :result="$result" identity-label="Nama Program" title="Hasil Impor" />
         @endif
     </main>
 </x-layouts.admin>

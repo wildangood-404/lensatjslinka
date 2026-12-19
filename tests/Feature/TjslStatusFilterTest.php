@@ -145,7 +145,7 @@ class TjslStatusFilterTest extends TestCase
         $rkaRoute = route('admin.tpb-rka.index');
         $this->get($rkaRoute)
             ->assertOk()
-            ->assertSee('Atur Pagu RKA TPB')
+            ->assertSee('Program Kerja &amp; RKA')
             ->assertSee(
                 'href="'.$rkaRoute.'" class="sidebar-submenu-link flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors hover:bg-slate-50 is-active"',
                 false

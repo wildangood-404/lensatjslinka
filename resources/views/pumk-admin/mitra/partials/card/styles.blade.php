@@ -16,3 +16,4 @@
     </style>
 
     <style>#paid-loan-dialog{max-height:85vh;overflow-y:auto}</style>
+    <style>@media print{.admin-header,.admin-sidebar,.admin-mobile-toggle,.admin-overlay{display:none!important}.admin-main{margin:0!important;padding:0!important}.admin-shell{background:#fff}}</style>

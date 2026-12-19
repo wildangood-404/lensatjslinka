@@ -35,14 +35,14 @@ class MonitoringExcelImport
     public function __construct(private readonly MonitoringXlsxReader $reader) {}
 
     /**
-     * @return array<string, array{status:string, berhasil:int, gagal:int, pesan:string, errors:list<string>}>
+     * @return array<string, array{status:string, berhasil:int, gagal:int, dilewati:int, pesan:string, errors:list<string>, rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}>
      */
     public function import(string $path): array
     {
         return $this->importSelected($path, self::HEADERS, false);
     }
 
-    /** @return array<string, array{status:string, berhasil:int, gagal:int, pesan:string, errors:list<string>}> */
+    /** @return array<string, array{status:string, berhasil:int, gagal:int, dilewati:int, pesan:string, errors:list<string>, rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}> */
     public function importTjsl(string $path): array
     {
         $headers = array_intersect_key(self::HEADERS, array_fill_keys(self::TJSL_SHEETS, true));
@@ -52,7 +52,7 @@ class MonitoringExcelImport
 
     /**
      * @param  array<string, list<string>>  $headers
-     * @return array<string, array{status:string, berhasil:int, gagal:int, pesan:string, errors:list<string>}>
+     * @return array<string, array{status:string, berhasil:int, gagal:int, dilewati:int, pesan:string, errors:list<string>, rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}>
      */
     private function importSelected(string $path, array $headers, bool $requireCompatible): array
     {
@@ -74,7 +74,7 @@ class MonitoringExcelImport
 
         foreach ($headers as $sheetName => $requiredHeaders) {
             if (! isset($workbook[$sheetName])) {
-                $summary[$sheetName] = $this->result('skipped', 0, 0, 'Dilewati — sheet tidak ditemukan; data lama tetap dipakai.');
+                $summary[$sheetName] = $this->result('skipped', 0, 0, 'Dilewati — sheet tidak ditemukan; data lama tetap dipakai.', skipped: 1);
 
                 continue;
             }
@@ -87,12 +87,23 @@ class MonitoringExcelImport
                     0,
                     'Gagal — header wajib tidak lengkap.',
                     ['Header tidak ditemukan: '.implode(', ', $missing).'.'],
+                    [[
+                        'row' => 1,
+                        'identity' => '',
+                        'status' => 'Gagal',
+                        'column' => 'Header',
+                        'message' => 'Header wajib tidak ditemukan: '.implode(', ', $missing).'.',
+                    ]],
                 );
 
                 continue;
             }
 
-            $summary[$sheetName] = $this->importRows($sheetName, $workbook[$sheetName]['rows']);
+            $summary[$sheetName] = $this->importRows(
+                $sheetName,
+                $workbook[$sheetName]['rows'],
+                $workbook[$sheetName]['header_labels'],
+            );
         }
 
         return $summary;
@@ -100,13 +111,15 @@ class MonitoringExcelImport
 
     /**
      * @param  list<array{row:int, values:array<string, ?string>}>  $rows
-     * @return array{status:string, berhasil:int, gagal:int, pesan:string, errors:list<string>}
+     * @param  array<string, string>  $headerLabels
+     * @return array{status:string, berhasil:int, gagal:int, dilewati:int, pesan:string, errors:list<string>, rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}
      */
-    private function importRows(string $sheetName, array $rows): array
+    private function importRows(string $sheetName, array $rows, array $headerLabels): array
     {
         $success = 0;
         $failed = 0;
         $errors = [];
+        $details = [];
         foreach ($rows as $record) {
             try {
                 $payload = $this->validatedPayload($sheetName, $record['values']);
@@ -116,9 +129,18 @@ class MonitoringExcelImport
                 $failed++;
                 $knownProblem = $exception instanceof InvalidArgumentException
                     || $exception::class === RuntimeException::class;
-                $errors[] = "Baris {$record['row']}: ".($knownProblem
-                    ? $exception->getMessage()
-                    : 'Terjadi kesalahan saat menyimpan data. Periksa log aplikasi.');
+                $column = $this->columnFromError($exception->getMessage(), $headerLabels);
+                $message = $knownProblem
+                    ? $this->humanizeError($exception->getMessage(), $column)
+                    : $this->databaseErrorMessage($exception, $column);
+                $errors[] = "Baris {$record['row']}: {$message}";
+                $details[] = [
+                    'row' => $record['row'],
+                    'identity' => $this->identity($sheetName, $record['values']),
+                    'status' => 'Gagal',
+                    'column' => $column,
+                    'message' => $message,
+                ];
 
                 if (! $knownProblem) {
                     Log::error("Import monitoring sheet {$sheetName} gagal pada satu baris.", [
@@ -136,7 +158,7 @@ class MonitoringExcelImport
             default => "Gagal — {$failed} baris tidak dapat disimpan.",
         };
 
-        return $this->result($status, $success, $failed, $message, $errors);
+        return $this->result($status, $success, $failed, $message, $errors, $details);
     }
 
     /** @param array<string, ?string> $row */
@@ -372,18 +394,105 @@ class MonitoringExcelImport
         };
     }
 
+    /** @param array<string, ?string> $values */
+    private function identity(string $sheetName, array $values): string
+    {
+        $keys = match ($sheetName) {
+            'Pilar' => ['nama_pilar'],
+            'Wilayah' => ['nama_wilayah'],
+            'BidangPrioritas' => ['nama_bidang'],
+            'TPB' => ['nomor_tpb', 'nama_tpb'],
+            'PUMK_BRI_Ringkasan' => ['tahun'],
+            'PUMK_BRI_Sektor' => ['nama_sektor'],
+            'PUMK_BRI_Kualitas' => ['kategori'],
+            'PUMK_BRI_SaldoBulanan' => ['sektor_atau_kategori', 'bulan', 'tahun'],
+            default => [],
+        };
+
+        return collect($keys)
+            ->map(fn (string $key): ?string => trim((string) ($values[$key] ?? '')) ?: null)
+            ->filter()
+            ->implode(' · ');
+    }
+
+    /** @param array<string, string> $headerLabels */
+    private function columnFromError(string $message, array $headerLabels): ?string
+    {
+        foreach ($headerLabels as $key => $label) {
+            if (preg_match('/(?<![a-z0-9])'.preg_quote($key, '/').'(?![a-z0-9])/i', $message)) {
+                return $label;
+            }
+        }
+
+        foreach ([
+            'kategori' => 'kategori',
+            'tipe' => 'tipe',
+            'tahun' => 'tahun',
+            'bulan' => 'bulan',
+            'nilai' => 'nilai',
+            'saldo piutang' => 'saldo_piutang',
+            'pilar' => 'nama_pilar',
+            'wilayah' => 'nama_wilayah',
+        ] as $needle => $key) {
+            if (str_contains(mb_strtolower($message), $needle) && isset($headerLabels[$key])) {
+                return $headerLabels[$key];
+            }
+        }
+
+        return null;
+    }
+
+    private function humanizeError(string $message, ?string $column): string
+    {
+        if ($column === null) {
+            return $message;
+        }
+
+        $technical = preg_replace('/[^a-z0-9_]/i', '_', Str::snake($column));
+        if (is_string($technical) && $technical !== '') {
+            $message = preg_replace('/\b'.preg_quote($technical, '/').'\b/i', '"'.$column.'"', $message) ?? $message;
+        }
+
+        return $message;
+    }
+
+    private function databaseErrorMessage(Throwable $exception, ?string $column): string
+    {
+        $original = mb_strtolower($exception->getMessage());
+        if (str_contains($original, 'sqlstate[22001]') || str_contains($original, 'data too long')) {
+            return 'Nilai pada kolom '.($column === null ? 'tertentu' : '"'.$column.'"').' melebihi panjang maksimum yang dapat disimpan.';
+        }
+
+        if (str_contains($original, 'sqlstate[23000]') || str_contains($original, 'unique constraint')) {
+            return 'Data bertentangan dengan data yang sudah terdaftar pada kolom '.($column ?? 'tertentu').'.';
+        }
+
+        return 'Data gagal disimpan karena terjadi kesalahan database. Periksa kembali nilai pada baris ini.';
+    }
+
     /**
      * @param  list<string>  $errors
-     * @return array{status:string, berhasil:int, gagal:int, pesan:string, errors:list<string>}
+     * @param  list<array{row:int,identity:string,status:string,column:?string,message:string}>  $rows
+     * @return array{status:string, berhasil:int, gagal:int, dilewati:int, pesan:string, errors:list<string>, rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}
      */
-    private function result(string $status, int $success, int $failed, string $message, array $errors = []): array
+    private function result(
+        string $status,
+        int $success,
+        int $failed,
+        string $message,
+        array $errors = [],
+        array $rows = [],
+        int $skipped = 0,
+    ): array
     {
         return [
             'status' => $status,
             'berhasil' => $success,
             'gagal' => $failed,
+            'dilewati' => $skipped,
             'pesan' => $message,
             'errors' => $errors,
+            'rows' => $rows,
         ];
     }
 }

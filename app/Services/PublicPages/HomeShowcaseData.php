@@ -5,6 +5,7 @@ namespace App\Services\PublicPages;
 use App\Models\NewsItem;
 use App\Models\Pillar;
 use App\Models\Program;
+use App\Models\ProgramKerjaRka;
 use App\Models\PumkBriPeriod;
 use App\Models\PumkBriRealization;
 use App\Models\PumkMitra;
@@ -75,6 +76,13 @@ class HomeShowcaseData
             ? (int) $filters['tpb_dashboard_id']
             : null;
         $priorityFilter = $filters['is_program_prioritas'] ?? null;
+        $tpbNumber = null;
+        if ($tpbId) {
+            $tpbNumberLabel = TpbDashboard::query()->whereKey($tpbId)->value('nomor_tpb');
+            $tpbNumber = preg_match('/\d+/', (string) $tpbNumberLabel, $matches) === 1
+                ? (int) $matches[0]
+                : null;
+        }
         $periodStart = Carbon::create($budgetYear, $month ?? 1, 1)->startOfDay();
         $periodEnd = $month === null
             ? $periodStart->copy()->endOfYear()->endOfDay()
@@ -107,7 +115,7 @@ class HomeShowcaseData
         $pillars = Pillar::query()->orderBy('id')->get()->keyBy('name');
         $pillarsById = $pillars->keyBy('id');
         $programRecords = (clone $publicPrograms)
-            ->with(['actualAssistanceItems', 'tpbAllocations'])
+            ->with(['actualAssistanceItems', 'tpbAllocations', 'programKerjaRka'])
             ->get();
         $financialRows = $programRecords->map(fn (Program $program): array => [
             'program' => $program,
@@ -155,8 +163,7 @@ class HomeShowcaseData
                 'month' => $month,
                 'label' => Carbon::create($budgetYear, $month, 1)->locale('id')->translatedFormat('M'),
                 'cash_real' => (float) $rows->sum(fn (array $row): float => (float) $row['realization']['cash_real']),
-                'valuation' => (float) $rows->sum(fn (array $row): float => (float) $row['realization']['valuation_total'] - (float) $row['realization']['used_goods_value']),
-                'used_goods_value' => (float) $rows->sum(fn (array $row): float => (float) $row['realization']['used_goods_value']),
+                'valuation' => (float) $rows->sum(fn (array $row): float => (float) $row['realization']['valuation_total']),
                 'other_realization' => max(0, $totalRealization - $splitRealization),
             ];
         })->values();
@@ -178,21 +185,55 @@ class HomeShowcaseData
                 'planned_budget' => (float) $rows->sum('planned_budget'),
                 'realized_budget' => (float) $rows->sum('realized_budget'),
             ]);
+        $programKerjaQuery = ProgramKerjaRka::query()->where('tahun', $budgetYear);
+        if ($tpbId) {
+            $tpbNumber === null
+                ? $programKerjaQuery->whereRaw('1 = 0')
+                : $programKerjaQuery->where('no_tpb', $tpbNumber);
+        }
+        if ($priorityFilter !== null && $priorityFilter !== '') {
+            $programKerjaQuery->where(function (Builder $priorities) use ($priorityFilter): void {
+                if ((bool) $priorityFilter) {
+                    $priorities->whereNotNull('prioritas_bidang')->whereRaw("TRIM(prioritas_bidang) <> ''");
+                } else {
+                    $priorities->whereNull('prioritas_bidang')->orWhereRaw("TRIM(prioritas_bidang) = ''");
+                }
+            });
+        }
+        $programKerjaByPillar = $programKerjaQuery->get()
+            ->groupBy(fn (ProgramKerjaRka $row): string => Str::lower(trim($row->pilar)));
+
         $pillarData = collect(array_keys($pillarColors))
-            ->map(function (string $name) use ($pillarColors, $pillars, $pillarCounts, $financialRows, $budgetYear, $tpbId): array {
+            ->map(function (string $name) use ($pillarColors, $pillars, $pillarsById, $pillarCounts, $financialRows, $budgetYear, $tpbId, $programKerjaByPillar): array {
                 $pillar = $pillars->get($name);
-                $pillarRows = $financialRows->filter(fn (array $row): bool => $row['program']->pillar_id === $pillar?->id);
+                $pillarRows = $financialRows->filter(function (array $row) use ($pillar, $name, $pillarsById): bool {
+                    $programWorkPillar = $row['program']->programKerjaRka?->pilar;
+                    $programPillar = filled($programWorkPillar)
+                        ? $programWorkPillar
+                        : $pillarsById->get($row['program']->pillar_id)?->name;
+
+                    return Str::lower(trim((string) $programPillar)) === Str::lower($name);
+                });
+                $programKerjaRows = $programKerjaByPillar->get(Str::lower($name), collect());
                 $pillarAllocations = $pillarRows->flatMap(function (array $row) use ($budgetYear, $tpbId) {
                     return $row['program']->tpbAllocations
                         ->where('tahun', $budgetYear)
                         ->when($tpbId, fn ($allocations) => $allocations->where('tpb_dashboard_id', $tpbId));
                 });
+                $cashReal = (float) $pillarRows->sum(fn (array $row): float => (float) $row['realization']['cash_real']);
+                $valuation = (float) $pillarRows->sum(fn (array $row): float => (float) $row['realization']['valuation_total']);
+                $realizedTotal = $cashReal + $valuation;
+                $rkaBudget = (float) $programKerjaRows->sum(fn (ProgramKerjaRka $row): float => (float) $row->rka);
 
                 return [
                     'id' => $pillar?->id,
                     'label' => $name,
                     'color' => $pillar?->color_hex ?: $pillarColors[$name],
                     'total' => (int) ($pillar ? $pillarCounts->get($pillar->id, 0) : 0),
+                    'program_kerja_count' => $programKerjaRows->count(),
+                    'rka_budget' => $rkaBudget,
+                    'realized_total' => $realizedTotal,
+                    'achievement_percentage' => $rkaBudget > 0 ? round($realizedTotal / $rkaBudget * 100, 1) : 0,
                     'planned_budget' => $tpbId
                         ? (float) $pillarAllocations->sum('rencana_anggaran')
                         : (float) $pillarRows->sum(fn (array $row): float => (float) $row['program']->rencana_anggaran),
@@ -202,10 +243,8 @@ class HomeShowcaseData
                             (float) $row['realization']['total_realization'],
                             (float) $row['allocation_realized'],
                         )),
-                    'cash_real' => (float) $pillarRows->sum(fn (array $row): float => (float) $row['realization']['cash_real']),
-                    'valuation_total' => (float) $pillarRows->sum(fn (array $row): float => (float) $row['realization']['valuation_total']),
-                    'goods_services_valuation' => (float) $pillarRows->sum(fn (array $row): float => (float) $row['realization']['valuation_total'] - (float) $row['realization']['used_goods_value']),
-                    'used_goods_value' => (float) $pillarRows->sum(fn (array $row): float => (float) $row['realization']['used_goods_value']),
+                    'cash_real' => $cashReal,
+                    'valuation_total' => $valuation,
                 ];
             });
 
@@ -286,8 +325,6 @@ class HomeShowcaseData
                 'realized_budget' => $realizedBudget,
                 'cash_real' => (float) $financialRows->sum(fn (array $row): float => (float) $row['realization']['cash_real']),
                 'valuation_total' => (float) $financialRows->sum(fn (array $row): float => (float) $row['realization']['valuation_total']),
-                'goods_services_valuation' => (float) $financialRows->sum(fn (array $row): float => (float) $row['realization']['valuation_total'] - (float) $row['realization']['used_goods_value']),
-                'used_goods_value' => (float) $financialRows->sum(fn (array $row): float => (float) $row['realization']['used_goods_value']),
                 'total_realization' => (float) $financialRows->sum(fn (array $row): float => max(
                     (float) $row['realization']['total_realization'],
                     (float) $row['allocation_realized'],
@@ -319,8 +356,7 @@ class HomeShowcaseData
                     'pillar' => $pillarsById->get($row['program']->pillar_id)?->name ?? 'Belum dipilih',
                     'priority' => (bool) $row['program']->is_program_prioritas,
                     'cash_real' => (float) $row['realization']['cash_real'],
-                    'valuation' => (float) $row['realization']['valuation_total'] - (float) $row['realization']['used_goods_value'],
-                    'used_goods_value' => (float) $row['realization']['used_goods_value'],
+                    'valuation' => (float) $row['realization']['valuation_total'],
                     'total_realization' => max(
                         (float) $row['realization']['total_realization'],
                         (float) $row['allocation_realized'],

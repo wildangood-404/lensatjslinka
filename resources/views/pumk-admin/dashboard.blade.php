@@ -1,4 +1,4 @@
-<x-layouts.pumk-admin title="Home — LENSA TJSL INKA">
+<x-layouts.admin title="Home — LENSA TJSL INKA">
     @include('components.home-showcase')
 
     <div class="mx-auto -mt-8 flex w-full max-w-7xl flex-wrap justify-end gap-3 px-4 pb-8 sm:px-6 lg:px-8">
@@ -9,4 +9,4 @@
             Tambah Mitra Binaan
         </a>
     </div>
-</x-layouts.pumk-admin>
+</x-layouts.admin>

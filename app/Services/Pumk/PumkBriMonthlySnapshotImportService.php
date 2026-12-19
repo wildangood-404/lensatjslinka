@@ -45,7 +45,7 @@ class PumkBriMonthlySnapshotImportService
         private readonly PumkBriFacilityStatusService $facilityStatus,
     ) {}
 
-    /** @return array{status:string,bulan:int,tahun:int,baris:int,total_saldo:string,pesan:string} */
+    /** @return array{status:string,bulan:int,tahun:int,baris:int,total_saldo:string,pesan:string,imported:int,valid:int,warning:int,warning_rows:list<array>,skipped:int,failed:int,rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>} */
     public function import(string $path, string $extension, int $month, int $year): array
     {
         if ($month < 1 || $month > 12 || $year < 1900 || $year > 2100) {
@@ -61,11 +61,34 @@ class PumkBriMonthlySnapshotImportService
         if (count($rows) > self::MAX_ROWS + 20) {
             throw new InvalidArgumentException('Jumlah baris data melebihi batas 100.000 baris.');
         }
-        $parsed = $this->parser->parse($rows);
-        $sheetName = sprintf('%04d-%02d', $year, $month);
 
+        $parsed = $this->parser->parse($rows);
+        $recordsByRow = collect($parsed['records'])->keyBy('source_row');
+        $sheetName = sprintf('%04d-%02d', $year, $month);
+        if ($parsed['records'] === []) {
+            return [
+                'status' => 'failed',
+                'bulan' => $month,
+                'tahun' => $year,
+                'baris' => 0,
+                'total_saldo' => '0.00',
+                'pesan' => 'Snapshot tidak diperbarui karena tidak ada baris valid untuk disimpan.',
+                'imported' => 0,
+                'valid' => 0,
+                'warning' => 0,
+                'warning_rows' => [],
+                'skipped' => 0,
+                'failed' => count($parsed['errors']),
+                'rows' => $parsed['errors'],
+            ];
+        }
+
+        $writeErrors = [];
+        $skippedRows = [];
         try {
-            $this->writer->persistPeriod($sheetName, $month, $year, $parsed['records'], true);
+            $writeResult = $this->writer->persistPeriod($sheetName, $month, $year, $parsed['records'], true);
+            $writeErrors = $writeResult['writeErrors'];
+            $skippedRows = $writeResult['skippedRows'];
         } catch (PumkBriIdentityNeedsReview $exception) {
             foreach ($exception->cases as $case) {
                 $profile = $case['profile'];
@@ -96,19 +119,159 @@ class PumkBriMonthlySnapshotImportService
                 'baris' => 0,
                 'total_saldo' => '0.00',
                 'pesan' => $exception->getMessage().' Baris: '.implode(', ', array_column($exception->cases, 'source_row')).'.',
+                'imported' => 0,
+                'valid' => 0,
+                'warning' => 0,
+                'warning_rows' => [],
+                'skipped' => 0,
+                'failed' => count($exception->cases) + count($parsed['errors']),
+                'rows' => array_merge($parsed['errors'], array_map(fn (array $case): array => [
+                    'row' => $case['source_row'],
+                    'identity' => (string) ($case['profile']['nama_mitra'] ?? ''),
+                    'status' => 'Gagal',
+                    'column' => $this->sourceHeaderForColumn(
+                        $recordsByRow->get($case['source_row'], []),
+                        'Nama Mitra Binaan',
+                    ),
+                    'message' => (string) $case['reason'],
+                ], $exception->cases)),
+            ];
+        } catch (PumkBriSnapshotWriteException $exception) {
+            report($exception);
+
+            $rows = array_merge($parsed['errors'], [[
+                'row' => $exception->sourceRow,
+                'identity' => $exception->identity,
+                'status' => 'Gagal',
+                'column' => $this->sourceHeaderForColumn(
+                    $recordsByRow->get($exception->sourceRow, []),
+                    $exception->column,
+                ),
+                'message' => $this->writeErrorMessage($exception),
+            ]]);
+
+            return [
+                'status' => 'failed',
+                'bulan' => $month,
+                'tahun' => $year,
+                'baris' => 0,
+                'total_saldo' => '0.00',
+                'pesan' => 'Snapshot tidak diperbarui karena satu baris gagal disimpan.',
+                'imported' => 0,
+                'valid' => 0,
+                'warning' => 0,
+                'warning_rows' => [],
+                'skipped' => 0,
+                'failed' => count($rows),
+                'rows' => $rows,
             ];
         }
 
         $this->facilityStatus->sync();
+        $failedWriteRows = array_fill_keys(array_map(
+            fn (PumkBriSnapshotWriteException $exception): int => $exception->sourceRow,
+            $writeErrors,
+        ), true);
+        $skippedSourceRows = array_fill_keys(array_column($skippedRows, 'row'), true);
+        $persistedRecords = array_values(array_filter(
+            $parsed['records'],
+            fn (array $record): bool => ! isset($failedWriteRows[$record['source_row']])
+                && ! isset($skippedSourceRows[$record['source_row']]),
+        ));
+        $errors = array_merge($parsed['errors'], $skippedRows, array_map(fn (PumkBriSnapshotWriteException $exception): array => [
+                'row' => $exception->sourceRow,
+                'identity' => $exception->identity,
+                'status' => 'Gagal',
+                'column' => $this->sourceHeaderForColumn(
+                    $recordsByRow->get($exception->sourceRow, []),
+                    $exception->column,
+                ),
+                'message' => $this->writeErrorMessage($exception),
+            ], $writeErrors));
+        $total = '0.00';
+        foreach ($persistedRecords as $record) {
+            $total = bcadd($total, (string) $record['saldo_piutang'], 2);
+        }
+        $imported = count($persistedRecords);
+        $failed = count($parsed['errors']) + count($writeErrors);
+        $hasIssues = $failed > 0 || $skippedRows !== [];
+        $messages = [];
+        if ($imported > 0 && $failed > 0) {
+            $messages[] = 'Baris valid berhasil disimpan.';
+        } elseif ($imported === 0 && $failed > 0) {
+            $messages[] = 'Tidak ada baris yang berhasil disimpan.';
+        }
+        if ($skippedRows !== []) {
+            $messages[] = count($skippedRows).' baris duplikat dilewati.';
+        }
+        if ($failed > 0) {
+            $messages[] = 'Periksa detail kegagalan dan perbaiki file.';
+        }
 
         return [
-            'status' => 'imported',
+            'status' => $hasIssues ? ($imported > 0 ? 'imported_with_issues' : 'failed') : 'imported',
             'bulan' => $month,
             'tahun' => $year,
-            'baris' => count($parsed['records']),
-            'total_saldo' => $parsed['total'],
-            'pesan' => 'Periode berhasil diperbarui.',
+            'baris' => $imported,
+            'total_saldo' => $total,
+            'pesan' => $hasIssues ? implode(' ', $messages) : 'Periode berhasil diperbarui.',
+            'imported' => $imported,
+            'valid' => $imported,
+            'warning' => 0,
+            'warning_rows' => [],
+            'skipped' => count($skippedRows),
+            'failed' => $failed,
+            'rows' => $errors,
         ];
+    }
+
+    private function writeErrorMessage(PumkBriSnapshotWriteException $exception): string
+    {
+        $previousMessage = mb_strtolower($exception->getPrevious()?->getMessage() ?? '');
+        if (str_contains($previousMessage, 'sqlstate[22001]') || str_contains($previousMessage, 'data too long')) {
+            return 'Nilai pada kolom '.($exception->column ?? 'tertentu').' melebihi batas database; periksa panjang data.';
+        }
+
+        $message = preg_split('/\s+\(Connection: /', trim($exception->getPrevious()?->getMessage() ?? ''), 2)[0] ?? '';
+
+        return 'Data gagal disimpan. Detail sistem: '.\Illuminate\Support\Str::limit(
+            $message !== '' ? $message : 'Terjadi kesalahan database saat menyimpan data.',
+            300,
+        );
+    }
+
+    /** @param array<string,mixed> $record */
+    private function sourceHeaderForColumn(array $record, ?string $column): ?string
+    {
+        if ($column === null) {
+            return null;
+        }
+
+        $headerKeys = [
+            'Nama Mitra Binaan' => 'nama_mitra_binaan',
+            'Kode Unit' => 'kode_unit',
+            'BRI Unit' => 'bri_unit',
+            'Alamat' => 'alamat',
+            'Provinsi' => 'provinsi',
+            'Kabupaten/ Kota' => 'kabupaten_kota',
+            'Sektor Ekonomi BUMN' => 'sektor_ekonomi_bumn',
+            'Jangka Waktu' => 'jangka_waktu',
+            'Tanggal Realisasi' => 'tanggal_realisasi',
+            'Tanggal Jatuh Tempo' => 'tanggal_jatuh_tempo',
+            'Jumlah Realisasi (Rp)' => 'jumlah_realisasi_rp',
+            'Outstanding (Rp)' => 'outstanding_rp',
+            'Kolektabilitas BUMN' => 'kolektibilitas_bumn',
+            'Tanggal Lunas' => 'tanggal_lunas',
+            'Jenis Usaha' => 'jenis_usaha',
+            'Accrued Interest' => 'accrued_interest',
+            'Angsuran Bunga yang Diterima Giro' => 'angsuran_bunga_yang_diterima_giro',
+            'Reschedule Ke (opsional)' => 'jumlah_reschedule',
+        ];
+        $headerKey = $headerKeys[$column] ?? null;
+
+        return $headerKey === null
+            ? $column
+            : ($record['source_headers'][$headerKey] ?? $column);
     }
 
     /** @return array<int|string, array<string, string|null>> */
@@ -135,7 +298,19 @@ class PumkBriMonthlySnapshotImportService
             throw new InvalidArgumentException('Workbook tidak memiliki worksheet.');
         }
 
-        return reset($sheets);
+        foreach ($sheets as $name => $rows) {
+            if (mb_strtolower(trim((string) $name)) === 'laporan bri') {
+                return $rows;
+            }
+        }
+
+        foreach ($sheets as $name => $rows) {
+            if (mb_strtolower(trim((string) $name)) !== 'panduan' && $this->hasCellData($rows)) {
+                return $rows;
+            }
+        }
+
+        throw new InvalidArgumentException('Worksheet Laporan BRI tidak ditemukan; worksheet Panduan dilewati.');
     }
 
     /** @return array<int, array<string, string|null>> */
@@ -153,14 +328,46 @@ class PumkBriMonthlySnapshotImportService
                 }
             });
             $spreadsheet = $reader->load($path);
-            $rows = $spreadsheet->getSheet(0)->toArray(null, true, true, true);
+            $sheets = [];
+            foreach ($spreadsheet->getAllSheets() as $sheet) {
+                $sheets[$sheet->getTitle()] = $sheet->toArray(null, true, true, true);
+            }
             $spreadsheet->disconnectWorksheets();
 
-            return $rows;
+            foreach ($sheets as $name => $rows) {
+                if (mb_strtolower(trim((string) $name)) === 'laporan bri') {
+                    return $rows;
+                }
+            }
+
+            foreach ($sheets as $name => $rows) {
+                if (mb_strtolower(trim((string) $name)) !== 'panduan' && $this->hasCellData($rows)) {
+                    return $rows;
+                }
+            }
+
+            throw new InvalidArgumentException('Worksheet Laporan BRI tidak ditemukan; worksheet Panduan dilewati.');
         } catch (Throwable $exception) {
+            if ($exception instanceof InvalidArgumentException) {
+                throw $exception;
+            }
             Log::warning('Workbook XLS UMKM BRI tidak dapat dibaca.', ['exception_type' => $exception::class]);
             throw new InvalidArgumentException('File .xls tidak dapat dibaca atau strukturnya tidak sesuai.', 0, $exception);
         }
+    }
+
+    /** @param array<int|string, array<string, mixed>> $rows */
+    private function hasCellData(array $rows): bool
+    {
+        foreach ($rows as $cells) {
+            foreach ($cells as $value) {
+                if (trim((string) $value) !== '') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** @return array<int, array<string, string|null>> */
@@ -191,7 +398,7 @@ class PumkBriMonthlySnapshotImportService
 
                 $row = [];
                 foreach (array_slice($values, 0, 18) as $index => $value) {
-                    $row[$this->columnName($index + 1)] = $value === null ? null : trim((string) $value);
+                    $row[$this->columnName($index + 1)] = $value === null ? null : (string) $value;
                 }
                 $rows[$rowNumber] = $row;
             }

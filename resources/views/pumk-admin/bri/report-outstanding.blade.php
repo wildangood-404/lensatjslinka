@@ -4,7 +4,7 @@
         ? 'superadmin.umkm-binaan-bri.report-outstanding'
         : 'pumk-admin.umkm-binaan-bri.report-outstanding';
 @endphp
-<x-dynamic-component :component="$isSuperAdminView ? 'layouts.admin' : 'layouts.pumk-admin'" :title="$pageTitle">
+<x-layouts.admin :title="$pageTitle">
     @include('pumk-admin.partials.module-styles')
     @if($isSuperAdminView)
         @include('pumk-admin.partials.superadmin-readonly-styles')
@@ -49,7 +49,7 @@
         .quality-badge.is-diragukan{background:#ffedd5;color:#9a3412}
         .quality-badge.is-macet{background:#fee2e2;color:#991b1b}
         @media(max-width:700px){.outstanding-heading{flex-direction:column}.outstanding-header-logos{align-self:flex-end}.outstanding-filter-grid{grid-template-columns:1fr}}
-        @media print{@page{size:landscape;margin:10mm}.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.outstanding-print-button,.outstanding-filter{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0!important;padding:0!important}.pumk-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:auto;box-shadow:none}.outstanding-table-wrap{overflow:visible!important}.outstanding-table{min-width:0!important;font-size:9px}.outstanding-table thead{display:table-header-group}.outstanding-table tr{break-inside:avoid}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+        @media print{@page{size:landscape;margin:10mm}.admin-header,.admin-sidebar,.admin-mobile-toggle,.admin-overlay,.outstanding-print-button,.outstanding-filter{display:none!important}.admin-main{margin:0!important;padding:0!important}.admin-shell{background:#fff}.pumk-page{max-width:none}.outstanding-section{break-inside:auto;box-shadow:none}.outstanding-table-wrap{overflow:visible!important}.outstanding-table{min-width:0!important;font-size:9px}.outstanding-table thead{display:table-header-group}.outstanding-table tr{break-inside:avoid}.outstanding-table th,.outstanding-table tfoot td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
     </style>
 
     <div class="pumk-page">
@@ -207,4 +207,4 @@
             </div>
         </section>
     </div>
-</x-dynamic-component>
+</x-layouts.admin>

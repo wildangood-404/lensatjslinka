@@ -146,20 +146,14 @@ class PumkBriController extends Controller
             'jasmin' => ['required', 'string', 'max:80'],
             'penyaluran' => ['required', 'string', 'max:80'],
             'os' => ['required', 'string', 'max:80'],
+            'sisa_dana_akhir' => ['required', 'string', 'max:80'],
         ]);
 
         $amounts = [];
-        foreach (['total_dana_ditransfer', 'angsuran_pokok', 'jasmin', 'penyaluran', 'os'] as $field) {
+        foreach (['total_dana_ditransfer', 'angsuran_pokok', 'jasmin', 'penyaluran', 'os', 'sisa_dana_akhir'] as $field) {
             $amounts[$field] = $this->rupiah($data[$field], $field);
         }
 
-        $availableFunds = bcadd(
-            bcadd($amounts['total_dana_ditransfer'], $amounts['angsuran_pokok'], 0),
-            $amounts['jasmin'],
-            0,
-        );
-        $usedFunds = bcadd($amounts['penyaluran'], $amounts['os'], 0);
-        $amounts['sisa_dana_akhir'] = bcsub($availableFunds, $usedFunds, 0);
         $year = (int) $data['tahun'];
 
         $summary = DB::transaction(fn (): PumkBriAnnualFundSummary => PumkBriAnnualFundSummary::query()->updateOrCreate(

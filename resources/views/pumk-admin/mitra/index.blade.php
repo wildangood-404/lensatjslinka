@@ -1,4 +1,4 @@
-<x-layouts.pumk-admin :title="$sourceCategory === 'bri' ? 'Daftar UMKM Binaan Via BRI' : 'Daftar UMKM Binaan'">
+<x-layouts.admin :title="$sourceCategory === 'bri' ? 'Daftar UMKM Binaan Via BRI' : 'Daftar UMKM Binaan'">
     @include('pumk-admin.partials.module-styles')
 
     @php
@@ -6,7 +6,7 @@
         $binaanLabel = $briMode ? 'UMKM Binaan Via BRI' : 'UMKM Binaan';
         $binaanRoutePrefix = $briMode ? 'pumk-admin.umkm-binaan-bri' : 'pumk-admin.umkm-binaan';
         $createRoute = $briMode ? 'pumk-admin.umkm-binaan-bri.create' : 'pumk-admin.mitra.create';
-        $createButtonLabel = $briMode ? '+ Tambah UMKM Binaan Via BRI' : '+ Tambah Mitra Binaan';
+        $createButtonLabel = $briMode ? 'Tambah UMKM Binaan Via BRI' : 'Tambah UMKM Binaan';
         $editRoute = $briMode ? 'pumk-admin.umkm-binaan-bri.edit' : 'pumk-admin.mitra.edit';
         $selectedCollectibility = (string) $selectedCollectibility;
         $statusFilter = $statusFilter ?? 'aktif';
@@ -19,7 +19,7 @@
 
     <style>
         .pumk-filter.pumk-mitra-filter{display:block;margin-bottom:20px;padding:16px}
-        .pumk-mitra-filter .pumk-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+        .pumk-mitra-filter .pumk-filter-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
         .pumk-filter-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:16px}
         .pumk-filter-actions .pumk-secondary-button{background:#e2e8f0;color:#334155}
         .pumk-table-action.is-primary{border-color:#2653ff;background:#2653ff;color:#fff}
@@ -28,19 +28,30 @@
         .pumk-collectibility-footer .summary-label,.pumk-collectibility-footer .summary-amount{font-weight:700}
         .pumk-collectibility-footer .summary-amount{text-align:right;white-space:nowrap}
         .pumk-collectibility-footer .summary-note{display:block;margin-top:4px;color:#475569;font-size:11px;font-weight:400;line-height:1.4}
+        .pumk-reschedule-badge{display:inline-flex;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+        .pumk-reschedule-badge.is-normal{background:#f1f5f9;color:#475569}
+        .pumk-reschedule-badge.is-reschedule-1{background:#dbeafe;color:#1d4ed8}
+        .pumk-reschedule-badge.is-reschedule-2{background:#fef3c7;color:#92400e}
+        .pumk-reschedule-badge.is-reschedule-3{background:#ffedd5;color:#c2410c}
+        .pumk-reschedule-badge.is-reconditioning{background:#ede9fe;color:#5b21b6}
         @media(max-width:1023px){.pumk-mitra-filter .pumk-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:639px){.pumk-mitra-filter .pumk-filter-grid{grid-template-columns:1fr}}
     </style>
 
     <div class="pumk-page">
-        <div class="pumk-page-header">
-            <div>
+        <div class="pumk-action-header">
+            <div class="pumk-action-header-top">
+                <div>
                 <h1 class="pumk-page-title">Daftar {{ $binaanLabel }}</h1>
                 <p class="pumk-page-subtitle">Cari dan pantau kartu piutang PUMK tanpa menampilkan data identitas sensitif.</p>
-            </div>
-            <div class="pumk-page-header-actions">
-                <a href="{{ route($createRoute) }}" class="pumk-primary-button">{{ $createButtonLabel }}</a>
+                </div>
                 @include('pumk-admin.partials.partner-logos', ['showBri' => false])
+            </div>
+            <div class="pumk-action-toolbar" role="toolbar" aria-label="Aksi {{ $binaanLabel }}">
+                <a href="{{ route($createRoute) }}" class="pumk-action-button pumk-action-button-primary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" d="M12 8v8m-4-4h8"/></svg>
+                    <span>{{ $createButtonLabel }}</span>
+                </a>
             </div>
         </div>
 
@@ -84,6 +95,15 @@
                         @endforeach
                     </select>
                 </div>
+                <div class="pumk-field">
+                    <label for="status_reschedule">Status Reschedule</label>
+                    <select id="status_reschedule" name="status_reschedule" class="pumk-select">
+                        <option value="">Semua status reschedule</option>
+                        @foreach($rescheduleStatusOptions as $value => $label)
+                            <option value="{{ $value }}" @selected($selectedRescheduleStatus === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
             </div>
             <div class="pumk-filter-actions mt-4 flex items-center justify-end gap-2">
                 <button type="submit" class="pumk-primary-button">Cari</button>
@@ -101,6 +121,7 @@
                         <th>Sektor Usaha</th>
                         <th>Kolektibilitas</th>
                         <th>Status Pinjaman</th>
+                        <th>Status Reschedule</th>
                         <th style="text-align:right">Total Sisa</th>
                         <th>Aksi</th>
                     </tr>
@@ -110,13 +131,7 @@
                         @php
                             $pinjaman = $mitra->pinjaman->first();
                             $status = $pinjaman?->rekap_category;
-                            $isRescheduled = $pinjaman && (
-                                filled($pinjaman->reschedule_ke1)
-                                || filled($pinjaman->reschedule_ke2)
-                                || filled($pinjaman->reschedule_ke3)
-                                || filled($pinjaman->reschedule_ke4)
-                                || $pinjaman->rescheduleVersions->isNotEmpty()
-                            );
+                            $rescheduleStatus = $pinjaman?->reschedule_category ?? 'normal';
                         @endphp
                         <tr>
                             <td><strong>{{ $mitra->nama_mitra }}</strong></td>
@@ -129,10 +144,11 @@
                             </td>
                             <td>
                                 {{ $pinjaman?->status === 'lunas' ? 'Lunas' : ($pinjaman?->status === 'nonaktif' ? 'Nonaktif' : 'Aktif') }}
-                                @if($isRescheduled)
-                                    <span class="inline-flex rounded-full bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800" role="status">Reschedule</span>
-                                    <small class="block text-xs text-slate-600">Jadwal pinjaman pernah diperbarui.</small>
-                                @endif
+                            </td>
+                            <td>
+                                <span class="pumk-reschedule-badge is-{{ str_replace('_', '-', $rescheduleStatus) }}">
+                                    {{ $rescheduleStatusOptions[$rescheduleStatus] }}
+                                </span>
                             </td>
                             <td style="text-align:right;font-weight:600">
                                 {{ $pinjaman && $pinjaman->rekap_balance !== null ? $formatSummaryRupiah((string) $pinjaman->rekap_balance) : '—' }}
@@ -143,13 +159,13 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="pumk-empty">Tidak ada mitra yang sesuai dengan pencarian atau filter.</td></tr>
+                        <tr><td colspan="8" class="pumk-empty">Tidak ada mitra yang sesuai dengan pencarian atau filter.</td></tr>
                     @endforelse
                     </tbody>
                     @if($collectibilitySummary !== null)
                         <tfoot class="pumk-collectibility-footer">
                         <tr>
-                            <td colspan="5">
+                            <td colspan="6">
                                 <span class="summary-label">{{ $collectibilitySummary['unknown_balances'] > 0 ? 'Subtotal' : 'Total' }} Sisa {{ $collectibilityOptions[$selectedCollectibility] }}:</span>
                                 <span class="summary-note">Aktif dan Lunas/Arsip · seluruh halaman</span>
                                 <span class="summary-note">Kategori dihitung dari jadwal dan pembayaran yang tercatat; angka sumber tetap tersimpan sebagai snapshot.</span>
@@ -173,4 +189,4 @@
             @endif
         </section>
     </div>
-</x-layouts.pumk-admin>
+</x-layouts.admin>

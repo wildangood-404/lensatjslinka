@@ -2,7 +2,7 @@
     $isSuperAdminView = request()->routeIs('superadmin.*');
     $indexRouteName = $isSuperAdminView ? 'superadmin.umkm-binaan-bri.index' : 'pumk-admin.umkm-binaan-bri.index';
 @endphp
-<x-dynamic-component :component="$isSuperAdminView ? 'layouts.admin' : 'layouts.pumk-admin'" :title="'Profil UMKM Binaan Via BRI - '.$mitra->nama_mitra">
+<x-layouts.admin :title="'Profil UMKM Binaan Via BRI - '.$mitra->nama_mitra">
     @include('pumk-admin.partials.module-styles')
     @if($isSuperAdminView)
         @include('pumk-admin.partials.superadmin-readonly-styles')
@@ -117,4 +117,4 @@
             </section>
         @endforeach
     </div>
-</x-dynamic-component>
+</x-layouts.admin>

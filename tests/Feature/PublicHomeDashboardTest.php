@@ -72,8 +72,8 @@ class PublicHomeDashboardTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Pagu RKA TPB')
-            ->assertSee('Uang Real')
-            ->assertSee('Nilai Valuasi')
+            ->assertSee('Realisasi (Dana TJSL)')
+            ->assertSee('Realisasi (Valuasi)')
             ->assertSee('Rincian Program — Ekonomi')
             ->assertSee('Monitoring prioritas')
             ->assertDontSee('Monitoring bulan lain');

@@ -86,8 +86,21 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::redirect('/', '/admin/home')->name('dashboard');
         Route::get('/home', AdminDashboardController::class)->name('home');
+        Route::get('/report-program/export/excel', [ProgramReportController::class, 'exportExcel'])->name('report-program.export.excel');
+        Route::get('/report-program/export/pdf', [ProgramReportController::class, 'exportPdf'])->name('report-program.export.pdf');
+        Route::get('/report-program/export/{type}/{format}', [ProgramReportController::class, 'exportType'])
+            ->whereIn('type', ['all', 'program', 'tpb', 'year', 'month', 'region', 'strategy-csv', 'strategy-priority', 'strategy-pendidikan', 'strategy-lingkungan', 'strategy-umk', 'strategy-non-priority', 'sroi'])
+            ->whereIn('format', ['pdf', 'excel'])
+            ->name('report-program.export.type');
         Route::get('/report-program', ProgramReportController::class)->name('report-program');
+        Route::get('/program-tjsl/export/pdf', [AdminProgramController::class, 'exportStatusPdf'])->name('programs.export.pdf');
+        Route::get('/program-tjsl/export/excel', [AdminProgramController::class, 'exportStatusExcel'])->name('programs.export.excel');
         Route::get('/program-tjsl/rka-tpb', [TpbRkaBudgetController::class, 'index'])->name('tpb-rka.index');
+        Route::post('/program-tjsl/rka-tpb/program-kerja', [TpbRkaBudgetController::class, 'storeProgramKerja'])->name('tpb-rka.program-kerja.store');
+        Route::get('/program-tjsl/rka-tpb/program-kerja/template', [TpbRkaBudgetController::class, 'templateProgramKerja'])->name('tpb-rka.program-kerja.template');
+        Route::post('/program-tjsl/rka-tpb/program-kerja/import', [TpbRkaBudgetController::class, 'importProgramKerja'])->name('tpb-rka.program-kerja.import');
+        Route::put('/program-tjsl/rka-tpb/program-kerja/{programKerjaRka}', [TpbRkaBudgetController::class, 'updateProgramKerja'])->name('tpb-rka.program-kerja.update');
+        Route::delete('/program-tjsl/rka-tpb/program-kerja/{programKerjaRka}', [TpbRkaBudgetController::class, 'destroyProgramKerja'])->name('tpb-rka.program-kerja.destroy');
         Route::post('/program-tjsl/rka-tpb', [TpbRkaBudgetController::class, 'store'])->name('tpb-rka.store');
         Route::put('/program-tjsl/{program}/alokasi-tpb', [ProgramTpbAllocationController::class, 'update'])->name('programs.tpb-allocations.update');
         Route::get('/program-tjsl/import', [AdminProgramImportController::class, 'index'])->name('programs.import');
@@ -111,6 +124,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/program-tjsl/create/{jenisKerjasama}', [AdminProgramController::class, 'createCooperationForm'])
             ->where('jenisKerjasama', 'pks|non-pks')
             ->name('programs.cooperation.form');
+        Route::get('/program-tjsl/{program}/edit', [AdminProgramController::class, 'edit'])->name('programs.edit');
+        Route::post('/program-tjsl/{program}/realisasi', [AdminProgramController::class, 'storeActualAssistanceItem'])
+            ->name('programs.actual-assistance.store');
+        Route::put('/program-tjsl/{program}/realisasi/{item}', [AdminProgramController::class, 'updateActualAssistanceItem'])
+            ->name('programs.actual-assistance.update');
+        Route::delete('/program-tjsl/{program}/realisasi/{item}', [AdminProgramController::class, 'destroyActualAssistanceItem'])
+            ->name('programs.actual-assistance.destroy');
+        Route::delete('/program-tjsl/{program}', [AdminProgramController::class, 'destroy'])->name('programs.destroy');
         Route::resource('program-tjsl', AdminProgramController::class)->parameters(['program-tjsl' => 'program'])->names('programs')->except(['destroy', 'edit']);
         Route::resource('berita', AdminNewsController::class)
             ->parameters(['berita' => 'berita'])
@@ -146,6 +167,7 @@ Route::middleware(['auth:admin', 'role:admin', 'admin.password.changed'])
     ->group(function (): void {
         Route::get('/upload', [MonitoringUploadController::class, 'index'])->name('upload');
         Route::post('/upload', [MonitoringUploadController::class, 'store'])->name('upload.store');
+        Route::get('/template/tjsl', [MonitoringUploadController::class, 'downloadTjslTemplate'])->name('template.tjsl');
         Route::get('/template/pumk-bri', [MonitoringUploadController::class, 'downloadBriTemplate'])->name('template.bri');
     });
 
@@ -294,6 +316,12 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
         Route::post('/logout', [PublicAuthController::class, 'logout'])->name('logout');
         Route::redirect('/', '/superadmin/home')->name('dashboard');
         Route::get('/home', SuperAdminDashboardController::class)->name('home');
+        Route::get('/report-program/export/excel', [ProgramReportController::class, 'exportExcel'])->name('report-program.export.excel');
+        Route::get('/report-program/export/pdf', [ProgramReportController::class, 'exportPdf'])->name('report-program.export.pdf');
+        Route::get('/report-program/export/{type}/{format}', [ProgramReportController::class, 'exportType'])
+            ->whereIn('type', ['all', 'program', 'tpb', 'year', 'month', 'region', 'strategy-csv', 'strategy-priority', 'strategy-pendidikan', 'strategy-lingkungan', 'strategy-umk', 'strategy-non-priority', 'sroi'])
+            ->whereIn('format', ['pdf', 'excel'])
+            ->name('report-program.export.type');
         Route::get('/report-program', ProgramReportController::class)->name('report-program');
         Route::get('/pumk', fn (Request $request) => redirect()->route(
             $request->query('tab') === 'bri'

@@ -1,4 +1,4 @@
-<x-layouts.pumk-admin :title="$mitra->exists ? 'Edit '.($sourceCategory === 'bri' ? 'UMKM Binaan Via BRI' : 'UMKM Binaan') : 'Tambah '.($sourceCategory === 'bri' ? 'UMKM Binaan Via BRI' : 'UMKM Binaan')">
+<x-layouts.admin :title="$mitra->exists ? 'Edit '.($sourceCategory === 'bri' ? 'UMKM Binaan Via BRI' : 'UMKM Binaan') : 'Tambah '.($sourceCategory === 'bri' ? 'UMKM Binaan Via BRI' : 'UMKM Binaan')">
     @include('pumk-admin.partials.module-styles')
 
     @php
@@ -96,19 +96,25 @@
         .umkm-accordion-chevron{width:18px;height:18px;transition:transform .18s}
         .umkm-modern-profile{max-width:1280px;padding:18px;border-radius:24px;background:rgba(248,250,252,.72)}
         .umkm-profile-card{margin-top:18px;padding:24px;border:1px solid rgba(226,232,240,.9);border-radius:18px;background:#fff;box-shadow:0 2px 6px rgba(15,23,42,.045)}
-        @media(max-width:760px){.umkm-modern-page{padding:12px;border-radius:16px}.umkm-modern-card{padding:18px}.umkm-document-row{align-items:flex-start;flex-direction:column}.umkm-sticky-actions{bottom:8px}.umkm-modern-page .pumk-page-header{gap:12px}}
+        @media(max-width:760px){.umkm-modern-page{padding:12px;border-radius:16px}.umkm-modern-card{padding:18px}.umkm-document-row{align-items:flex-start;flex-direction:column}.umkm-sticky-actions{bottom:8px}.umkm-modern-page .pumk-action-header-top{gap:12px}}
         @media(max-width:480px){.umkm-input-tabs button{gap:5px;padding:8px 4px;font-size:10px}.umkm-input-tabs button svg{width:14px;height:14px}}
     </style>
 
     <div class="pumk-page umkm-modern-page bg-slate-50/70 p-4 md:p-8"
          x-data="{ activeTab: @js($importActive ? 'import' : 'manual'), domisiliSame: @js($domicileSame), usahaSame: @js($businessSame) }">
-        <div class="pumk-page-header">
-            <div>
+        <div class="pumk-action-header">
+            <div class="pumk-action-header-top">
+                <div>
                 <h1 class="pumk-page-title">{{ $archiveEdit ? 'Edit Arsip dan Dokumen' : ($editing ? 'Edit '.$binaanLabel : 'Tambah '.$binaanLabel) }}</h1>
                 <p class="pumk-page-subtitle">Data tersimpan langsung tanpa alur approval. Kolom bertanda * wajib diisi.</p>
+                </div>
+                @include('pumk-admin.partials.partner-logos', ['showBri' => $briMode])
             </div>
-            <div class="pumk-page-header-actions">
-                @include('pumk-admin.partials.partner-logos', ['showBri' => request()->routeIs('pumk-admin.umkm-binaan-bri.*')])
+            <div class="pumk-action-toolbar" role="toolbar" aria-label="Aksi {{ $binaanLabel }}">
+                <a href="{{ route($listRoute) }}" class="pumk-action-button pumk-action-button-secondary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m10 17-5-5 5-5M5 12h14"/></svg>
+                    <span>Kembali ke daftar</span>
+                </a>
             </div>
         </div>
 
@@ -444,6 +450,14 @@
                                 @endforeach
                             </select>
                         </div>
+                        <div class="pumk-field">
+                            <label for="status_reschedule">Status Reschedule</label>
+                            <select id="status_reschedule" name="status_reschedule" class="pumk-select" @disabled($archiveEdit)>
+                                @foreach($rescheduleStatusOptions as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('status_reschedule', $selectedRescheduleStatus) === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                     </div>
                 </div>
                 <p class="pumk-note">Jika jadwal angsuran belum tersedia, sisa pokok, bunga, total sisa, dan kolektibilitas disimpan sebagai snapshot. Status Lunas tetap mengikuti validasi pelunasan aplikasi.</p>
@@ -573,37 +587,49 @@
         @unless($editing)
             <section id="import-panel" class="pumk-card umkm-import-panel" role="tabpanel" data-input-panel="import" x-show="activeTab === 'import'" x-cloak>
                 <h2 class="pumk-section-title">Import Excel (Input Massal)</h2>
-                <p class="umkm-import-help">Unggah berkas .xlsx atau .csv maksimal 10 MB. Format harus mengikuti urutan header pada template. Data dengan nama usaha duplikat dilewati; baris valid tetap disimpan dan hasil setiap baris ditampilkan setelah proses.</p>
-                <p>
-                    <a href="{{ route($binaanRoutePrefix.'.template') }}" class="pumk-secondary-button">Download Template Excel (.xlsx)</a>
-                </p>
+                <p class="umkm-import-help">Unggah berkas .xlsx atau .csv maksimal 10 MB. Mitra dengan nama sama dapat memiliki beberapa riwayat pinjaman bila tahun/tanggal pencairan atau statusnya berbeda. Baris dengan kombinasi nama, tahun, dan status yang sama akan dilewati kecuali opsi Update dipilih.</p>
                 @if(session('import_result'))
                     @php
                         $importResult = session('import_result');
                     @endphp
-                    <div class="pumk-alert {{ $importResult['failed'] > 0 ? 'error' : 'success' }}" role="status">
-                        Impor selesai: {{ $importResult['imported'] }} berhasil, {{ $importResult['duplicate'] }} duplikat dilewati, {{ $importResult['failed'] }} gagal.
-                        @if(!empty($importResult['rows']))
-                            <ul class="umkm-import-errors">
-                                @foreach($importResult['rows'] as $rowResult)
-                                    <li>Baris {{ $rowResult['row'] }} — {{ $rowResult['message'] }}</li>
-                                @endforeach
-                            </ul>
-                        @endif
-                    </div>
+                    <x-import-result-summary :result="$importResult" identity-label="Nama Mitra / UMKM" title="Hasil Impor UMKM Binaan" />
                 @endif
-                <form method="POST" action="{{ route($binaanRoutePrefix.'.import') }}" enctype="multipart/form-data">
-                    @csrf
-                    <div class="pumk-field">
-                        <label for="import_file">File Excel atau CSV</label>
-                        <input id="import_file" type="file" name="import_file" class="pumk-input" accept=".xlsx,.csv" required>
-                        @error('import_file')<span class="pumk-field-error">{{ $message }}</span>@enderror
-                    </div>
-                    <div class="pumk-form-actions">
-                        <span></span>
-                        <button type="submit" class="pumk-primary-button">Validasi dan Import Data</button>
-                    </div>
-                </form>
+                <x-excel-upload-card :template-url="route($binaanRoutePrefix.'.template')">
+                    <x-slot:guidance>
+                        <p>Gunakan file <strong>.xlsx</strong> atau <strong>.csv</strong>, maksimal 10 MB dan 5.000 baris. Jangan mengubah, menghapus, atau memindahkan header pada baris 1. Isi angka nominal dengan angka saja tanpa titik, koma, atau simbol Rp.</p>
+                        <p><strong>Header wajib tersedia seluruhnya:</strong> UMKM Binaan, Alamat, Wilayah, Pemilik, Kontak, Sektor, Pencairan, Tahun, Kolektibilitas, Sisa Pinjaman (Pokok &amp; Bunga), Sisa Pinjaman Pokok, Sisa Pinjaman Bunga, Denda, Status. <strong>Data wajib diisi:</strong> UMKM Binaan. Kolom data lainnya opsional.</p>
+                        <p>Nama UMKM, Pemilik, Wilayah, dan Sektor maksimal 255 karakter; Alamat maksimal 3.000 dan Kontak maksimal 64. Tahun harus 4 digit (1900–2200). Kolektibilitas: Lancar, Kurang Lancar, Diragukan, Macet, atau Bermasalah. Status: Aktif, Lunas, Reschedule, atau Bermasalah.</p>
+                        <p>Riwayat dengan nama, tahun, dan status yang sama akan dilewati. Riwayat dengan tahun/tanggal atau status berbeda tetap dapat diimpor sebagai pinjaman lain.
+                            @unless($briMode)
+                                Aktifkan opsi Update untuk memperbarui riwayat yang cocok berdasarkan nama dan tahun.
+                            @else
+                                Baris dengan kombinasi yang identik akan dilewati.
+                            @endunless
+                        </p>
+                    </x-slot:guidance>
+                    <form method="POST" action="{{ route($binaanRoutePrefix.'.import') }}" enctype="multipart/form-data" class="space-y-4">
+                        @csrf
+                        @unless($briMode)
+                            <label for="update_existing" class="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                                <input id="update_existing" type="checkbox" name="update_existing" value="1" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500" @checked(old('update_existing'))>
+                                <span>
+                                    <strong class="block font-semibold text-slate-800">Perbarui data jika nama &amp; tahun sudah terdaftar (Update)</strong>
+                                    <span class="mt-1 block text-xs text-slate-500">Jika dipilih, data Excel akan memperbarui riwayat pinjaman yang cocok; jika tidak, kombinasi nama, tahun, dan status yang identik akan dilewati.</span>
+                                </span>
+                            </label>
+                        @endunless
+                        <div class="space-y-2">
+                            <label for="import_file" class="block text-sm font-semibold text-slate-700">File Excel atau CSV</label>
+                            <div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-4">
+                                <input id="import_file" type="file" name="import_file" class="block w-full text-sm text-slate-700 file:mr-3 file:rounded-xl file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:font-semibold file:text-blue-700 hover:file:bg-blue-100" accept=".xlsx,.csv" required>
+                            </div>
+                            @error('import_file')<span class="pumk-field-error">{{ $message }}</span>@enderror
+                        </div>
+                        <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-2.5 font-semibold text-white shadow-sm hover:bg-blue-700">
+                            Validasi dan Import Data
+                        </button>
+                    </form>
+                </x-excel-upload-card>
             </section>
         @endunless
     </div>
@@ -767,4 +793,4 @@
             });
         });
     </script>
-</x-layouts.pumk-admin>
+</x-layouts.admin>

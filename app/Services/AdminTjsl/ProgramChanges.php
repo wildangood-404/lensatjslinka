@@ -108,8 +108,15 @@ final class ProgramChanges
             'tujuan_program' => $program->tujuan_program,
         ]);
         $data = $this->validateData($request, false, $submit);
+        if ($data['pillar_id'] === null) {
+            $data['pillar_id'] = $program->pillar_id;
+            $data['kategori_program'] = $program->kategori_program;
+        }
         $assistanceItems = $data['assistance_items'] ?? [];
         unset($data['assistance_items']);
+        if (! $request->has('is_program_prioritas')) {
+            $data['is_program_prioritas'] = $program->is_program_prioritas;
+        }
         $hasProposal = $program->documents()
             ->where('kategori_tahap', 'proposal')
             ->where('document_type', 'proposal_pengajuan_program')
@@ -204,7 +211,8 @@ final class ProgramChanges
         $requiresBarang = is_array($selectedAssistance) && in_array('barang', $selectedAssistance, true);
         $requiresJasa = is_array($selectedAssistance) && in_array('jasa', $selectedAssistance, true);
         $rules = [
-            'pillar_id' => ['required', 'exists:pillars,id'],
+            'program_kerja_id' => ['nullable', 'integer', 'exists:program_kerja_rka,id'],
+            'pillar_id' => ['nullable', 'integer', 'exists:pillars,id'],
             'jenis_kerjasama' => ['required', Rule::in(Program::COOPERATION_TYPES)],
             'tipe_kerjasama' => ['required', Rule::in(['PKS', 'NON PKS'])],
             'jenis_pengajuan' => ['required', Rule::in(['proposal_tjsl', 'external_stakeholder'])],
@@ -300,8 +308,11 @@ final class ProgramChanges
 
         $data = $request->validate($rules);
 
-        $selectedPillar = Pillar::find($data['pillar_id']);
+        $selectedPillar = isset($data['pillar_id'])
+            ? Pillar::findOrFail($data['pillar_id'])
+            : null;
         $data['jenis_kerjasama'] = $data['tipe_kerjasama'] === 'NON PKS' ? 'non_pks' : 'pks';
+        $data['pillar_id'] = $selectedPillar?->id;
         $data['kategori_program'] = $selectedPillar?->name;
         $data['is_program_prioritas'] = (bool) ($data['is_program_prioritas'] ?? false);
         $data['mitra_program'] = $data['nama_mitra'] ?? $data['mitra_program'] ?? 'Internal TJSL INKA';

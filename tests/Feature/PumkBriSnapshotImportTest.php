@@ -102,12 +102,35 @@ class PumkBriSnapshotImportTest extends TestCase
 
         $skipped = app(PumkBriSnapshotImportService::class)->import($replacementPath, 2026);
         $this->assertSame('skipped', $skipped['Jan']['status']);
+        $this->assertSame(1, $skipped['Jan']['skipped']);
+        $this->assertCount(1, $skipped['Jan']['rows']);
+        $this->assertSame('Dilewati', $skipped['Jan']['rows'][0]['status']);
         $this->assertSame(2, PumkBriSnapshotBulanan::count());
 
         $forced = app(PumkBriSnapshotImportService::class)->import($replacementPath, 2026, true);
         $this->assertSame('imported', $forced['Jan']['status']);
         $this->assertSame(1, PumkBriSnapshotBulanan::where('bulan', 1)->where('tahun', 2026)->count());
         $this->assertSame('3500000.00', PumkBriSnapshotBulanan::firstOrFail()->saldo_piutang);
+    }
+
+    public function test_invalid_snapshot_row_is_reported_with_its_source_row_and_column(): void
+    {
+        $path = $this->workbook([
+            'Jan' => $this->sheetRows(3, [
+                ['1', 'Mitra Salah*', '', 'Madiun', 'Jasa', '5000000', '12 M', '01/01/2026', '01/01/2027', 'bukan angka', 'L'],
+                ['2', 'Mitra Benar*', '', 'Ngawi', 'Jasa', '6000000', '12 M', '02/01/2026', '02/01/2027', '5000000', 'L'],
+            ]),
+        ]);
+
+        $result = app(PumkBriSnapshotImportService::class)->import($path, 2026);
+
+        $this->assertSame('failed', $result['Jan']['status']);
+        $this->assertSame(1, $result['Jan']['failed']);
+        $this->assertSame(4, $result['Jan']['rows'][0]['row']);
+        $this->assertSame('Mitra Salah*', $result['Jan']['rows'][0]['identity']);
+        $this->assertSame('Saldo Piutang', $result['Jan']['rows'][0]['column']);
+        $this->assertSame('Gagal', $result['Jan']['rows'][0]['status']);
+        $this->assertDatabaseCount('pumk_bri_snapshot_bulanan', 0);
     }
 
     public function test_invalid_sheet_does_not_rollback_another_valid_month_and_explicit_year_is_used(): void

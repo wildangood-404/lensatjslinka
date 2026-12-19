@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class AdminProgramExcelImportTest extends TestCase
@@ -41,8 +42,8 @@ class AdminProgramExcelImportTest extends TestCase
     {
         $this->get(route('admin.programs.index'))
             ->assertOk()
-            ->assertSee('Import Excel 2026')
-            ->assertSee(route('admin.programs.import'));
+            ->assertSee('Status Program')
+            ->assertSee(route('admin.programs.import-lampau'));
 
         $response = $this->get(route('admin.programs.import.template'))
             ->assertOk()
@@ -57,6 +58,66 @@ class AdminProgramExcelImportTest extends TestCase
             ->assertSessionHasErrors([
                 'import_file' => 'File tidak berisi baris program untuk diimpor.',
             ]);
+    }
+
+    public function test_status_program_exports_follow_the_selected_status_and_pillar_filters(): void
+    {
+        Program::create([
+            'slug' => 'status-export-pelaksanaan',
+            'pillar_id' => $this->pillar->id,
+            'nama_program' => 'Program Status Diekspor',
+            'deskripsi_program' => 'Deskripsi program.',
+            'sasaran_program' => 'Masyarakat',
+            'lokasi_program' => 'Madiun',
+            'mitra_program' => 'Mitra',
+            'tanggal_program' => '2026-03-15',
+            'rencana_anggaran' => 1500000,
+            'realisasi_anggaran' => 1250000,
+            'tujuan_program' => 'Tujuan program.',
+            'status' => 'pelaksanaan',
+            'created_by' => $this->admin->id,
+        ]);
+        Program::create([
+            'slug' => 'status-export-draft',
+            'pillar_id' => $this->pillar->id,
+            'nama_program' => 'Program Draft Jangan Diekspor',
+            'deskripsi_program' => 'Deskripsi program.',
+            'sasaran_program' => 'Masyarakat',
+            'lokasi_program' => 'Madiun',
+            'mitra_program' => 'Mitra',
+            'tanggal_program' => '2026-03-16',
+            'rencana_anggaran' => 500000,
+            'realisasi_anggaran' => 0,
+            'tujuan_program' => 'Tujuan program.',
+            'status' => 'draft',
+            'created_by' => $this->admin->id,
+        ]);
+        $filters = ['status' => 'pelaksanaan', 'pillar' => $this->pillar->slug];
+
+        $this->get(route('admin.programs.index', $filters))
+            ->assertOk()
+            ->assertSee(route('admin.programs.export.pdf', $filters))
+            ->assertSee(route('admin.programs.export.excel', $filters));
+
+        $excel = $this->get(route('admin.programs.export.excel', $filters))
+            ->assertDownload('status-program-pelaksanaan.xlsx');
+        $temporaryFile = tempnam(sys_get_temp_dir(), 'status-program-export-');
+
+        try {
+            file_put_contents($temporaryFile, $excel->streamedContent());
+            $sheet = IOFactory::load($temporaryFile)->getActiveSheet();
+            $this->assertSame('Status Program', $sheet->getCell('A1')->getValue());
+            $this->assertSame('TJSL', $sheet->getCell('A5')->getValue());
+            $this->assertSame('Program Status Diekspor', $sheet->getCell('B5')->getValue());
+            $this->assertSame('TOTAL (1 program)', $sheet->getCell('A6')->getValue());
+        } finally {
+            unlink($temporaryFile);
+        }
+
+        $this->get(route('admin.programs.export.pdf', $filters))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertSee('%PDF-', false);
     }
 
     public function test_import_creates_2026_programs_and_reports_row_errors_and_duplicates(): void
@@ -79,13 +140,13 @@ class AdminProgramExcelImportTest extends TestCase
 
         $this->get(route('admin.programs.import'))
             ->assertOk()
-            ->assertSee('1 berhasil,')
-            ->assertSee('1 dilewati,')
-            ->assertSee('3 gagal.')
+            ->assertSee('Berhasil diimpor')
+            ->assertSee('Dilewati')
+            ->assertSee('Gagal')
             ->assertSee('Tanggal Program harus berada pada tahun 2026.')
             ->assertSee('Status Program tidak dikenal')
             ->assertSee('Pilar tidak dikenal')
-            ->assertSee('Program dengan nama dan tanggal tersebut sudah ada')
+            ->assertSee('Duplikat: kombinasi Nama Program dan Tanggal sudah terdaftar.')
             ->assertSee('3</td>', false)
             ->assertSee('4</td>', false)
             ->assertSee('5</td>', false)

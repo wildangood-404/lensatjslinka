@@ -25,19 +25,20 @@ class PumkUmkmBinaanBriTest extends TestCase
         $briContent = $this->get(route('pumk-admin.umkm-binaan-bri.index'))
             ->assertOk()
             ->getContent();
-        preg_match('/<header class="pumk-header">(.*?)<\/header>/s', $briContent, $briHeader);
+        preg_match('/<header class="admin-header[^"]*">(.*?)<\/header>/s', $briContent, $briHeader);
         $this->assertNotEmpty($briHeader[1] ?? null);
         $this->assertStringNotContainsString('images/logo/inka.png', $briHeader[1]);
         $this->assertStringNotContainsString('images/logo/Logo BRI.png', $briHeader[1]);
         $topHeaderEnd = strpos($briContent, '</header>');
         $this->assertGreaterThan($topHeaderEnd, strpos($briContent, 'images/logo/inka.png'));
         $this->assertGreaterThan($topHeaderEnd, strpos($briContent, 'images/logo/Logo BRI.png'));
-        $this->assertStringContainsString('height:40px;max-width:145px', $briContent);
+        $this->assertStringContainsString('class="pumk-partner-logos flex items-center gap-3"', $briContent);
+        $this->assertStringContainsString('class="h-10 w-auto object-contain"', $briContent);
 
         $regularContent = $this->get(route('pumk-admin.umkm-binaan.index'))
             ->assertOk()
             ->getContent();
-        preg_match('/<header class="pumk-header">(.*?)<\/header>/s', $regularContent, $regularHeader);
+        preg_match('/<header class="admin-header[^"]*">(.*?)<\/header>/s', $regularContent, $regularHeader);
         $this->assertNotEmpty($regularHeader[1] ?? null);
         $this->assertStringNotContainsString('images/logo/inka.png', $regularHeader[1]);
         $this->assertStringNotContainsString('images/logo/Logo BRI.png', $regularHeader[1]);
@@ -72,7 +73,9 @@ class PumkUmkmBinaanBriTest extends TestCase
             ->assertSee('Daftar UMKM Binaan Via BRI')
             ->assertSee('images/logo/inka.png')
             ->assertSee('images/logo/Logo BRI.png')
-            ->assertSee('+ Tambah UMKM Binaan Via BRI')
+            ->assertSee('Tambah UMKM Binaan Via BRI')
+            ->assertSee('class="pumk-action-toolbar"', false)
+            ->assertSee('class="pumk-action-button pumk-action-button-primary"', false)
             ->assertSee('href="'.route('pumk-admin.umkm-binaan-bri.create').'"', false)
             ->assertSee('Snapshot BRI Mitra')
             ->assertSee('BRI Unit Madiun')
@@ -95,18 +98,18 @@ class PumkUmkmBinaanBriTest extends TestCase
             ->assertSee('images/logo/inka.png')
             ->assertSee('images/logo/Logo BRI.png')
             ->assertSee('Berkas & Dokumen UMKM Binaan')
-            ->assertDontSee('receivable-tab', false)
-            ->assertDontSee('monitoring-tab', false)
-            ->assertDontSee('receivable-panel', false)
-            ->assertDontSee('monitoring-panel', false)
+            ->assertDontSee('id="receivable-tab"', false)
+            ->assertDontSee('id="monitoring-tab"', false)
+            ->assertDontSee('id="receivable-panel"', false)
+            ->assertDontSee('id="monitoring-panel"', false)
             ->assertSee(route('pumk-admin.umkm-binaan-bri.edit', $bri), false)
             ->assertSee('return_to_profile=1', false);
         $this->get(route('pumk-admin.umkm-binaan.show', $regular))
             ->assertOk()
             ->assertSee('images/logo/inka.png')
             ->assertDontSee('images/logo/Logo BRI.png')
-            ->assertSee('receivable-tab', false)
-            ->assertSee('monitoring-tab', false);
+            ->assertSee('id="receivable-tab"', false)
+            ->assertSee('id="monitoring-tab"', false);
         $this->get(route('pumk-admin.umkm-binaan-bri.edit', $bri))
             ->assertOk()
             ->assertSee('Edit UMKM Binaan Via BRI')
@@ -130,7 +133,8 @@ class PumkUmkmBinaanBriTest extends TestCase
             ->assertSee('Tambah UMKM Binaan Via BRI')
             ->assertSee('images/logo/inka.png')
             ->assertSee('images/logo/Logo BRI.png')
-            ->assertSee('bri-monthly-import-header', false)
+            ->assertSee('class="pumk-action-toolbar"', false)
+            ->assertSee('class="pumk-action-button pumk-action-button-secondary"', false)
             ->assertSee('bri-monthly-import{padding-top:14px}', false)
             ->assertSee('action="'.route('pumk-admin.umkm-binaan-bri.import').'"', false)
             ->assertSee('name="bulan"', false)
@@ -141,7 +145,7 @@ class PumkUmkmBinaanBriTest extends TestCase
             ->assertSee('fileName = $event.target.files.length', false)
             ->assertSee('bri-template-columns', false)
             ->assertSee('bri-template-number', false)
-            ->assertSee('Unduh Template Excel')
+            ->assertSee('Download Template Excel')
             ->assertSee('Angsuran Bunga yang Diterima Giro')
             ->assertDontSee('Input Manual')
             ->assertDontSee('name="nama_mitra"', false)

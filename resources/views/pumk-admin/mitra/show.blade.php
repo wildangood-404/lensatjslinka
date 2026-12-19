@@ -1,4 +1,4 @@
-<x-layouts.pumk-admin :title="$sourceCategory === 'bri' ? 'Kartu Piutang UMKM Binaan Via BRI' : 'Kartu Piutang Mitra'">
+<x-layouts.admin :title="$sourceCategory === 'bri' ? 'Kartu Piutang UMKM Binaan Via BRI' : 'Kartu Piutang Mitra'">
     @include('pumk-admin.partials.module-styles')
 
     @php
@@ -58,4 +58,4 @@
     </div>
 
     @include('pumk-admin.mitra.partials.card.scripts')
-</x-layouts.pumk-admin>
+</x-layouts.admin>

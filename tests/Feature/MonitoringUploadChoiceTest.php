@@ -106,9 +106,25 @@ class MonitoringUploadChoiceTest extends TestCase
         ])->assertSessionHas('import_result.summary.Pilar.status', 'partial')
             ->assertSessionHas('import_result.summary.Pilar.berhasil', 1)
             ->assertSessionHas('import_result.summary.Pilar.gagal', 1)
+            ->assertSessionHas('import_result.imported', 1)
+            ->assertSessionHas('import_result.failed', 1)
+            ->assertSessionHas('import_result.rows.0.row', 3)
+            ->assertSessionHas('import_result.rows.0.identity', 'Pilar Tidak Terdaftar')
             ->assertSessionHas('import_result.level', 'warning');
 
         $this->assertSame('750.00', $pillar->fresh()->dashboard_realisasi_anggaran);
+    }
+
+    public function test_monitoring_upload_page_shows_guidance_and_official_tjsl_template(): void
+    {
+        $this->get(self::URL)
+            ->assertOk()
+            ->assertSee('Panduan Pengisian Excel')
+            ->assertSee(route('pumk-admin.monitoring.template.tjsl'));
+
+        $this->get(route('pumk-admin.monitoring.template.tjsl'))
+            ->assertOk()
+            ->assertDownload('template-monitoring-tjsl.xlsx');
     }
 
     public function test_bri_only_imports_snapshots_with_effective_year_and_preserves_tjsl(): void

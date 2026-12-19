@@ -189,7 +189,7 @@
                     <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Pagu RKA TPB</p><strong class="mt-3 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.rka_budget)"></strong><p class="pt-1 text-xs text-slate-600" x-text="periodLabel()"></p></article>
                     <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Realisasi RKA TPB</p><strong class="mt-3 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.rka_realized)"></strong><p class="pt-1 text-xs text-slate-600">Sisa pagu <span class="break-all font-bold tabular-nums text-slate-900" x-text="rupiah(programs.summary.remaining_budget)"></span></p></article>
                     <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Total Anggaran Rencana</p><strong class="mt-3 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.planned_budget)"></strong><p class="pt-1 text-xs text-slate-600">Rencana program pada hasil filter</p></article>
-                    <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Total Realisasi Anggaran</p><strong class="mt-2 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.total_realization)"></strong><div class="space-y-0.5 pt-1 text-[11px] leading-5 text-slate-600"><p>Uang Real <span class="break-all tabular-nums" x-text="rupiah(programs.summary.cash_real)"></span></p><p>Nilai Valuasi <span class="break-all tabular-nums" x-text="rupiah(programs.summary.goods_services_valuation)"></span></p><p>Nilai Barang Bekas <span class="break-all tabular-nums" x-text="rupiah(programs.summary.used_goods_value)"></span></p></div></article>
+                    <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Total Realisasi Anggaran</p><strong class="mt-2 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.total_realization)"></strong><div class="space-y-0.5 pt-1 text-[11px] leading-5 text-slate-600"><p>Realisasi (Dana TJSL) <span class="break-all tabular-nums" x-text="rupiah(programs.summary.cash_real)"></span></p><p>Realisasi (Valuasi) <span class="break-all tabular-nums" x-text="rupiah(programs.summary.valuation_total)"></span></p></div></article>
                 </div>
                 <div class="home-program-pillar-cards grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <template x-for="pillar in programs.pillars" :key="pillar.label">
@@ -197,7 +197,7 @@
                             type="button"
                             @click="openPillar(pillar)"
                             :disabled="!data.reportUrl || !pillar.id"
-                            class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-l-4 p-5 text-left text-slate-800 shadow-sm disabled:cursor-default disabled:opacity-100 enabled:cursor-pointer enabled:transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-md"
+                            class="flex h-full min-h-[236px] min-w-0 flex-col justify-start rounded-2xl border border-l-4 p-5 text-left text-slate-800 shadow-sm disabled:cursor-default disabled:opacity-100 enabled:cursor-pointer enabled:transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-md"
                             :class="{
                                 'bg-rose-50 border-rose-200 border-l-rose-500': pillar.label === 'Hukum & Tata Kelola',
                                 'bg-amber-50 border-amber-200 border-l-amber-500': pillar.label === 'Ekonomi',
@@ -217,20 +217,24 @@
                                 }"
                                 x-text="pillar.label"
                             ></p>
-                            <strong class="mt-3 block text-3xl font-bold tabular-nums text-slate-900" x-text="number(pillar.total)"></strong>
-                            <p class="mt-1 text-xs text-slate-600">Program per pilar</p>
-                            <div class="mt-auto space-y-1 border-t border-slate-300/80 pt-3 text-xs text-slate-600">
-                                <p class="flex justify-between gap-2"><span>Uang Real</span><strong class="break-all text-right tabular-nums text-slate-800" x-text="rupiah(pillar.cash_real)"></strong></p>
-                                <p class="flex justify-between gap-2"><span>Nilai Valuasi</span><strong class="break-all text-right tabular-nums text-slate-800" x-text="rupiah(pillar.goods_services_valuation)"></strong></p>
-                                <p class="flex justify-between gap-2"><span>Nilai Barang Bekas</span><strong class="break-all text-right tabular-nums text-slate-800" x-text="rupiah(pillar.used_goods_value)"></strong></p>
-                                <p class="pt-1 text-[11px] text-slate-500">Total realisasi <strong class="tabular-nums text-slate-800" x-text="rupiah(pillar.realized_budget)"></strong> · Klik untuk rincian</p>
+                            <div class="mt-3 flex items-baseline gap-2">
+                                <strong class="text-3xl font-bold tabular-nums text-slate-900" x-text="number(pillar.program_kerja_count)"></strong>
+                                <span class="text-sm font-semibold text-slate-700">Program Kerja</span>
                             </div>
+                            <div class="mt-4 w-full space-y-2 border-t border-slate-300/80 pt-3">
+                                <p class="flex justify-between gap-2 text-xs"><span>RKA</span><strong class="whitespace-nowrap text-right tabular-nums text-slate-800" x-text="rupiah(pillar.rka_budget)"></strong></p>
+                                <p class="flex justify-between gap-2 text-xs"><span>Realisasi (Dana TJSL)</span><strong class="whitespace-nowrap text-right tabular-nums text-slate-800" x-text="rupiah(pillar.cash_real)"></strong></p>
+                                <p class="flex justify-between gap-2 text-xs"><span>Realisasi (Valuasi)</span><strong class="whitespace-nowrap text-right tabular-nums text-slate-800" x-text="rupiah(pillar.valuation_total)"></strong></p>
+                                <p class="flex justify-between gap-2 text-xs font-bold"><span>Total Realisasi</span><strong class="whitespace-nowrap text-right tabular-nums text-slate-900" x-text="rupiah(pillar.realized_total)"></strong></p>
+                                <p class="flex justify-between gap-2 text-xs"><span>Persentase Capaian</span><strong class="whitespace-nowrap text-right tabular-nums text-slate-800" x-text="percentage(pillar.achievement_percentage)"></strong></p>
+                            </div>
+                            <p class="mt-auto pt-3 text-[11px] text-slate-500">Klik untuk rincian</p>
                         </button>
                     </template>
                 </div>
                 <div class="home-program-charts grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
                     <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Distribusi Program per Pilar</h2><p class="mt-1 text-sm text-slate-500">Jumlah program pada tiap pilar</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-pillars" role="img" aria-label="Grafik distribusi program per pilar"></canvas></div></article>
-                    <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Komposisi Realisasi per Pilar</h2><p class="mt-1 text-sm text-slate-500">Uang Real, nilai valuasi, dan nilai barang bekas</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-pillar-budget" role="img" aria-label="Grafik komposisi realisasi anggaran per pilar"></canvas></div></article>
+                    <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Komposisi Realisasi per Pilar</h2><p class="mt-1 text-sm text-slate-500">Realisasi (Dana TJSL) dan Realisasi (Valuasi)</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-pillar-budget" role="img" aria-label="Grafik komposisi realisasi anggaran per pilar"></canvas></div></article>
                     <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Realisasi Anggaran per Bulan</h2><p class="mt-1 text-sm text-slate-500">Tren dalam tahun terpilih · Total realisasi program</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-monthly-realization" role="img" aria-label="Grafik realisasi anggaran per bulan"></canvas></div></article>
                     <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Rencana dan Realisasi per TPB</h2><p class="mt-1 text-sm text-slate-500">Pagu alokasi program pada hasil filter</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-tpb-budget" role="img" aria-label="Grafik rencana dan realisasi anggaran per TPB"></canvas></div></article>
                     <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"><h2 class="text-lg font-bold text-slate-900">Status Program</h2><p class="mt-1 text-sm text-slate-500">Status pelaksanaan program</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-status" role="img" aria-label="Grafik status program"></canvas></div></article>
@@ -279,11 +283,10 @@
                                             ></span>
                                         </td>
                                         <td class="px-5 py-4 text-sm text-slate-700">
-                                            <div x-show="Number(row.cash_real) > 0" class="leading-5">Tunai: <span class="font-medium tabular-nums" x-text="rupiah(row.cash_real)"></span></div>
-                                            <div x-show="Number(row.valuation) > 0" class="leading-5">Valuasi: <span class="font-medium tabular-nums" x-text="rupiah(row.valuation)"></span></div>
-                                            <div x-show="Number(row.used_goods_value) > 0" class="leading-5">Barang Bekas: <span class="font-medium tabular-nums" x-text="rupiah(row.used_goods_value)"></span></div>
+                                            <div x-show="Number(row.cash_real) > 0" class="leading-5">Realisasi (Dana TJSL): <span class="font-medium tabular-nums" x-text="rupiah(row.cash_real)"></span></div>
+                                            <div x-show="Number(row.valuation) > 0" class="leading-5">Realisasi (Valuasi): <span class="font-medium tabular-nums" x-text="rupiah(row.valuation)"></span></div>
                                             <div x-show="Number(row.other_realization) > 0" class="leading-5">Alokasi Lainnya: <span class="font-medium tabular-nums" x-text="rupiah(row.other_realization)"></span></div>
-                                            <span x-show="Number(row.cash_real) <= 0 && Number(row.valuation) <= 0 && Number(row.used_goods_value) <= 0 && Number(row.other_realization) <= 0" class="text-slate-400">Belum ada realisasi</span>
+                                            <span x-show="Number(row.cash_real) <= 0 && Number(row.valuation) <= 0 && Number(row.other_realization) <= 0" class="text-slate-400">Belum ada realisasi</span>
                                         </td>
                                         <td class="whitespace-nowrap px-5 py-4 text-right font-bold tabular-nums text-emerald-800" x-text="rupiah(row.total_realization)"></td>
                                     </tr>
@@ -328,8 +331,8 @@
         <template x-if="chartIndex === 2">
             <section class="space-y-5">
                 <div class="home-bri-kpis grid grid-cols-1 items-stretch gap-4 sm:grid-cols-3">
-                    <article class="flex min-h-[132px] min-w-0 flex-col rounded-2xl border border-amber-500 bg-gradient-to-br from-amber-500 to-orange-600 p-5 text-white shadow-sm"><p class="text-sm font-medium text-amber-50">Anggaran RKA PUMK BRI</p><strong class="mt-3 block text-2xl font-bold sm:text-3xl" x-text="rupiah(bri.total_rka)"></strong></article>
-                    <article class="flex min-h-[132px] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Total Realisasi PUMK BRI</p><strong class="mt-3 block text-2xl font-bold text-slate-950 sm:text-3xl" x-text="rupiah(bri.total_realization)"></strong></article>
+                    <article class="flex min-h-[132px] min-w-0 flex-col rounded-2xl border border-amber-500 bg-gradient-to-br from-amber-500 to-orange-600 p-5 text-white shadow-sm"><p class="text-sm font-medium text-amber-50">RKA Penyaluran Dana PUMK ke BRI</p><strong class="mt-3 block whitespace-nowrap text-xl lg:text-2xl font-bold" x-text="rupiah(bri.total_rka)"></strong></article>
+                    <article class="flex min-h-[132px] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Total Realisasi Penyaluran Dana ke BRI</p><strong class="mt-3 block whitespace-nowrap text-xl lg:text-2xl font-bold text-slate-950" x-text="rupiah(bri.total_realization)"></strong></article>
                     <article class="flex min-h-[132px] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">UMKM Binaan Via BRI</p><strong class="mt-3 block text-3xl font-bold text-slate-950" x-text="number(bri.total_mitra)"></strong><p class="mt-auto pt-1 text-xs text-slate-500">Mitra kategori BRI</p></article>
                 </div>
                 @if($homeShowcase['briReportUrl'] && $homeShowcase['briMitraUrl'])

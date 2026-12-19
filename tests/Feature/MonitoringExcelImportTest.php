@@ -103,6 +103,10 @@ class MonitoringExcelImportTest extends TestCase
 
         $this->assertSame('success', $summary['Pilar']['status']);
         $this->assertSame('failed', $summary['Wilayah']['status']);
+        $this->assertSame('Gagal', $summary['Wilayah']['rows'][0]['status']);
+        $this->assertSame(2, $summary['Wilayah']['rows'][0]['row']);
+        $this->assertSame('realisasi_anggaran', $summary['Wilayah']['rows'][0]['column']);
+        $this->assertSame('Kab. Pacitan', $summary['Wilayah']['rows'][0]['identity']);
         $this->assertSame('skipped', $summary['TPB']['status']);
         $this->assertSame('800000.00', Pillar::where('slug', 'sosial')->firstOrFail()->dashboard_realisasi_anggaran);
         $this->assertSame('123456.00', WilayahOperasional::where('nama', 'Kab. Pacitan')->firstOrFail()->realisasi_anggaran);

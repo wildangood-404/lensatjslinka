@@ -1,4 +1,4 @@
-<x-layouts.pumk-admin title="Monitoring Kunjungan Tahunan">
+<x-layouts.admin title="Monitoring Kunjungan Tahunan">
     <div class="mx-auto max-w-7xl space-y-6">
         <header class="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -79,4 +79,4 @@
             @endif
         </section>
     </div>
-</x-layouts.pumk-admin>
+</x-layouts.admin>

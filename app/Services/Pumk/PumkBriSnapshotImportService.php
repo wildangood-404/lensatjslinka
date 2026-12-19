@@ -18,7 +18,7 @@ class PumkBriSnapshotImportService
     ) {}
 
     /**
-     * @return array<string, array{status:string,bulan:?int,tahun:?int,baris:int,total_saldo:string,pesan:string}>
+     * @return array<string, array{status:string,bulan:?int,tahun:?int,baris:int,total_saldo:string,pesan:string,imported:int,skipped:int,failed:int,rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}>
      */
     public function import(string $path, int $defaultYear, bool $force = false): array
     {
@@ -31,7 +31,7 @@ class PumkBriSnapshotImportService
     /**
      * Web uploads never replace a period and reject an incompatible workbook before any writes.
      *
-     * @return array<string, array{status:string,bulan:?int,tahun:?int,baris:int,total_saldo:string,pesan:string}>
+     * @return array<string, array{status:string,bulan:?int,tahun:?int,baris:int,total_saldo:string,pesan:string,imported:int,skipped:int,failed:int,rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}>
      */
     public function importForWebUpload(string $path, int $defaultYear): array
     {
@@ -66,7 +66,7 @@ class PumkBriSnapshotImportService
 
     /**
      * @param  array<string, array<int, array<string, ?string>>>  $sheets
-     * @return array<string, array{status:string,bulan:?int,tahun:?int,baris:int,total_saldo:string,pesan:string}>
+     * @return array<string, array{status:string,bulan:?int,tahun:?int,baris:int,total_saldo:string,pesan:string,imported:int,skipped:int,failed:int,rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}>
      */
     private function importSheets(array $sheets, int $defaultYear, bool $force, bool $webUpload): array
     {
@@ -81,23 +81,31 @@ class PumkBriSnapshotImportService
             }
 
             [$month, $year] = $period;
-            if (! $force && PumkBriSnapshotBulanan::query()->where('bulan', $month)->where('tahun', $year)->exists()) {
-                $summary[$sheetName] = $this->result(
-                    'skipped',
-                    $month,
-                    $year,
-                    0,
-                    '0.00',
-                    $webUpload
-                        ? 'Periode ini sudah pernah diimpor; data lama tetap digunakan.'
-                        : 'Dilewati - periode sudah pernah diimpor. Gunakan --force untuk menggantinya.',
-                );
-
-                continue;
-            }
+            $periodExists = ! $force && PumkBriSnapshotBulanan::query()->where('bulan', $month)->where('tahun', $year)->exists();
 
             try {
                 $parsed = $this->parser->parseSheet($sheetName, $rows);
+                if ($periodExists) {
+                    $details = array_map(fn (array $record): array => [
+                        'row' => $record['source_row'],
+                        'identity' => $record['nama_mitra'],
+                        'status' => 'Dilewati',
+                        'column' => null,
+                        'message' => 'Periode ini sudah pernah diimpor; data lama tetap digunakan.',
+                    ], $parsed['records']);
+                    $summary[$sheetName] = $this->result(
+                        'skipped',
+                        $month,
+                        $year,
+                        0,
+                        '0.00',
+                        'Periode ini sudah pernah diimpor; data lama tetap digunakan.',
+                        skipped: count($details),
+                        details: $details,
+                    );
+
+                    continue;
+                }
                 $this->writer->persistPeriod($sheetName, $month, $year, $parsed['records'], $force);
                 $summary[$sheetName] = $this->result(
                     'imported',
@@ -106,6 +114,7 @@ class PumkBriSnapshotImportService
                     count($parsed['records']),
                     $parsed['total'],
                     'Berhasil diimpor.',
+                    imported: count($parsed['records']),
                 );
             } catch (PumkBriIdentityNeedsReview $exception) {
                 foreach ($exception->cases as $case) {
@@ -131,11 +140,54 @@ class PumkBriSnapshotImportService
                 $summary[$sheetName] = $this->result(
                     'needs_review', $month, $year, 0, '0.00',
                     $exception->getMessage().' Baris: '.implode(', ', array_column($exception->cases, 'source_row')).'.',
+                    failed: count($exception->cases),
+                    details: array_map(fn (array $case): array => [
+                        'row' => $case['source_row'],
+                        'identity' => (string) ($case['profile']['nama_mitra'] ?? ''),
+                        'status' => 'Gagal',
+                        'column' => 'Nama Mitra Binaan',
+                        'message' => (string) $case['reason'],
+                    ], $exception->cases),
+                );
+            } catch (PumkBriSnapshotParseException $exception) {
+                $summary[$sheetName] = $this->result(
+                    'failed',
+                    $month,
+                    $year,
+                    0,
+                    '0.00',
+                    $exception->getMessage(),
+                    failed: count($exception->errors),
+                    details: $exception->errors,
+                );
+            } catch (PumkBriSnapshotWriteException $exception) {
+                Log::error('Import snapshot PUMK BRI gagal menyimpan satu baris.', [
+                    'exception_type' => $exception::class,
+                    'row' => $exception->sourceRow,
+                ]);
+                $summary[$sheetName] = $this->result(
+                    'failed',
+                    $month,
+                    $year,
+                    0,
+                    '0.00',
+                    'Periode gagal disimpan; perubahan parsial dibatalkan.',
+                    failed: 1,
+                    details: [[
+                        'row' => $exception->sourceRow,
+                        'identity' => $exception->identity,
+                        'status' => 'Gagal',
+                        'column' => $exception->column,
+                        'message' => $this->writeErrorMessage($exception),
+                    ]],
                 );
             } catch (Throwable $exception) {
                 if ($webUpload && ! $exception instanceof InvalidArgumentException) {
                     Log::error('Import snapshot PUMK BRI gagal.', ['exception_type' => $exception::class]);
                 }
+                preg_match('/Baris\s+(\d+)/i', $exception->getMessage(), $rowMatch);
+                $rowNumber = isset($rowMatch[1]) ? (int) $rowMatch[1] : 1;
+                $column = $this->columnFromError($exception->getMessage());
                 $summary[$sheetName] = $this->result(
                     'failed',
                     $month,
@@ -145,6 +197,14 @@ class PumkBriSnapshotImportService
                     $webUpload && ! $exception instanceof InvalidArgumentException
                         ? 'Periode gagal diproses. Periksa log aplikasi.'
                         : $exception->getMessage(),
+                    failed: 1,
+                    details: [[
+                        'row' => $rowNumber,
+                        'identity' => '',
+                        'status' => 'Gagal',
+                        'column' => $column,
+                        'message' => $this->humanizeError($exception->getMessage(), $column),
+                    ]],
                 );
             }
         }
@@ -157,23 +217,73 @@ class PumkBriSnapshotImportService
     }
 
     /**
-     * @return array{status:string,bulan:?int,tahun:?int,baris:int,total_saldo:string,pesan:string}
+     * @param list<array{row:int,identity:string,status:string,column:?string,message:string}> $rows
+     * @return array{status:string,bulan:?int,tahun:?int,baris:int,total_saldo:string,pesan:string,imported:int,skipped:int,failed:int,rows:list<array{row:int,identity:string,status:string,column:?string,message:string}>}
      */
     private function result(
         string $status,
         ?int $month,
         ?int $year,
-        int $rows,
+        int $rowCount,
         string $total,
         string $message,
+        int $imported = 0,
+        int $skipped = 0,
+        int $failed = 0,
+        array $details = [],
     ): array {
         return [
             'status' => $status,
             'bulan' => $month,
             'tahun' => $year,
-            'baris' => $rows,
+            'baris' => $rowCount,
             'total_saldo' => $total,
             'pesan' => $message,
+            'imported' => $imported,
+            'skipped' => $skipped,
+            'failed' => $failed,
+            'rows' => $details,
         ];
+    }
+
+    private function columnFromError(string $message): ?string
+    {
+        $text = mb_strtolower($message);
+        foreach ([
+            'saldo piutang' => 'Saldo Piutang',
+            'kolektabilitas' => 'Kolektabilitas',
+            'nama mitra' => 'Nama Mitra Binaan',
+            'alamat' => 'Alamat',
+            'wilayah' => 'Wilayah',
+            'sektor usaha' => 'Sektor Usaha',
+            'pinjaman' => 'Pinjaman',
+            'tenor' => 'Tenor',
+            'header' => 'Header',
+        ] as $needle => $header) {
+            if (str_contains($text, $needle)) {
+                return $header;
+            }
+        }
+
+        return null;
+    }
+
+    private function humanizeError(string $message, ?string $column): string
+    {
+        if (str_contains(mb_strtolower($message), 'sqlstate[22001]') || str_contains(mb_strtolower($message), 'data too long')) {
+            return 'Nilai pada kolom '.($column === null ? 'tertentu' : '"'.$column.'"').' melebihi panjang maksimum yang dapat disimpan.';
+        }
+
+        return $message;
+    }
+
+    private function writeErrorMessage(PumkBriSnapshotWriteException $exception): string
+    {
+        $previousMessage = mb_strtolower($exception->getPrevious()?->getMessage() ?? '');
+        if (str_contains($previousMessage, 'sqlstate[22001]') || str_contains($previousMessage, 'data too long')) {
+            return 'Nilai pada kolom '.($exception->column === null ? 'tertentu' : '"'.$exception->column.'"').' melebihi panjang maksimum yang dapat disimpan.';
+        }
+
+        return 'Data gagal disimpan karena terjadi kesalahan database. Periksa kembali nilai pada baris ini.';
     }
 }

@@ -1,4 +1,4 @@
-<x-layouts.pumk-admin title="PUMK BRI">
+<x-layouts.admin title="PUMK BRI">
     @include('pumk-admin.partials.module-styles')
 
     @php
@@ -95,7 +95,6 @@
         .pumk-bri-summary-heading p{margin:4px 0 0;color:#64748b;font-size:11px}
         .pumk-bri-edit-button{border:0;border-radius:7px;background:#eff6ff;padding:7px 10px;color:#1d4ed8;font:600 11px Poppins,sans-serif;cursor:pointer}
         .pumk-bri-edit-button:hover{background:#dbeafe}
-        .pumk-bri-formula-note{margin-top:12px;color:#64748b;font-size:10px;line-height:1.6}
         .pumk-bri-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
         .pumk-bri-field{display:flex;min-width:0;flex-direction:column;gap:6px}
         .pumk-bri-field.is-wide{grid-column:1/-1}
@@ -114,6 +113,7 @@
         @media(max-width:850px){.pumk-bri-summary-heading{align-items:flex-start;flex-direction:column}}
         @media(max-width:620px){.pumk-bri-heading{flex-direction:column}.pumk-bri-heading .pumk-partner-logos{align-self:flex-end}.pumk-bri-heading h1{font-size:27px}.pumk-bri-panel{padding:17px}.pumk-bri-form-grid{grid-template-columns:1fr}.pumk-bri-field.is-wide{grid-column:auto}.pumk-bri-form-actions button{width:100%}}
         @media print{.pumk-header,.pumk-sidebar,.pumk-mobile-toggle,.pumk-overlay,.pumk-bri-table-actions,.pumk-bri-modal-backdrop,.pumk-bri-edit-button{display:none!important}.pumk-main,.pumk-shell.is-collapsed .pumk-main{margin:0;padding:0}.pumk-shell{background:#fff}.pumk-page{max-width:none}.pumk-bri-table-card{box-shadow:none}}
+        @media print{.admin-header,.admin-sidebar,.admin-mobile-toggle,.admin-overlay{display:none!important}.admin-main{margin:0!important;padding:0!important}.admin-shell{background:#fff}}
     </style>
 
     <div
@@ -128,6 +128,7 @@
                 form.elements.namedItem('jasmin').value = button.dataset.jasmin;
                 form.elements.namedItem('penyaluran').value = button.dataset.disbursement;
                 form.elements.namedItem('os').value = button.dataset.outstanding;
+                form.elements.namedItem('sisa_dana_akhir').value = button.dataset.remaining;
             } else {
                 form.elements.namedItem('tahun').value = @js(old('tahun', $defaultYear));
             }
@@ -317,7 +318,7 @@
             <div class="pumk-bri-summary-heading">
                 <div>
                     <h2>Perhitungan Dana Tahunan PUMK BRI</h2>
-                    <p>Sisa dana dihitung dari dana transfer, angsuran pokok, Jasmin, penyaluran, dan OS.</p>
+                    <p>Input data rekap dana tahunan PUMK BRI secara manual.</p>
                 </div>
                 <button type="button" class="pumk-bri-action-button" @click="openAnnualModal()">+ Update Perhitungan Dana Tahunan</button>
             </div>
@@ -357,6 +358,7 @@
                                     data-jasmin="{{ $moneyInputValue($summary->jasmin) }}"
                                     data-disbursement="{{ $moneyInputValue($summary->penyaluran) }}"
                                     data-outstanding="{{ $moneyInputValue($summary->os) }}"
+                                    data-remaining="{{ $moneyInputValue($summary->sisa_dana_akhir) }}"
                                     @click="openAnnualModal($el)"
                                 >Ubah</button>
                             </td>
@@ -491,7 +493,7 @@
                 <div class="pumk-bri-modal-header">
                     <div>
                         <h2 id="annual-modal-title">Update Perhitungan Dana Tahunan</h2>
-                        <p>Masukkan komponen dana untuk satu tahun. Sisa dana dihitung otomatis.</p>
+                        <p>Masukkan seluruh nilai rekap dana tahunan PUMK BRI secara manual.</p>
                     </div>
                     <button type="button" class="pumk-bri-modal-close" aria-label="Tutup" @click="activeModal = null">×</button>
                 </div>
@@ -534,8 +536,13 @@
                                    value="{{ old('os') }}" placeholder="Contoh: 250.000.000" required>
                             @error('os')<span class="pumk-bri-error">{{ $message }}</span>@enderror
                         </div>
+                        <div class="pumk-bri-field">
+                            <label for="sisa_dana_akhir">Sisa Dana Akhir Tahun</label>
+                            <input id="sisa_dana_akhir" name="sisa_dana_akhir" type="text" inputmode="numeric" class="pumk-bri-money" data-rupiah-input
+                                   value="{{ old('sisa_dana_akhir') }}" placeholder="Contoh: 150.000.000" required>
+                            @error('sisa_dana_akhir')<span class="pumk-bri-error">{{ $message }}</span>@enderror
+                        </div>
                     </div>
-                    <p class="pumk-bri-formula-note">Sisa Dana Akhir Tahun = Total Dana Ditransfer + Angsuran Pokok + Jasmin − Penyaluran − OS.</p>
                     <div class="pumk-bri-form-actions">
                         <button type="submit" class="pumk-primary-button">Simpan Perhitungan</button>
                     </div>
@@ -557,4 +564,4 @@
             document.querySelector('[data-bri-file-name]').textContent = name;
         });
     </script>
-</x-layouts.pumk-admin>
+</x-layouts.admin>

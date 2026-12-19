@@ -22,9 +22,9 @@ class MonitoringXlsxReader
 
     /**
      * @param  list<string>  $wantedSheets
-     * @return array<string, array{headers:list<string>, rows:list<array{row:int, values:array<string, ?string>}>}>
+     * @return array<string, array{headers:list<string>, header_labels:array<string, string>, rows:list<array{row:int, values:array<string, ?string>, date_columns?:list<string>}>}>
      */
-    public function read(string $path, array $wantedSheets): array
+    public function read(string $path, array $wantedSheets, bool $includeDateFormats = false): array
     {
         $this->assertReadableWorkbook($path);
 
@@ -41,6 +41,7 @@ class MonitoringXlsxReader
         );
         $relationships = $this->worksheetRelationships($archive);
         $sharedStrings = $this->readSharedStrings($archive);
+        $dateStyles = $includeDateFormats ? $this->readDateStyles($archive) : [];
         $wanted = array_fill_keys($wantedSheets, true);
         $xpath = new DOMXPath($workbook);
         $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
@@ -69,10 +70,56 @@ class MonitoringXlsxReader
             $result[$name] = $this->readWorksheet(
                 $this->entryContents($archive, $target),
                 $sharedStrings,
+                $includeDateFormats,
+                $dateStyles,
             );
         }
 
         return $result;
+    }
+
+    /** @return array<int, true> */
+    private function readDateStyles(PharData $archive): array
+    {
+        if (! isset($archive['xl/styles.xml'])) {
+            return [];
+        }
+
+        $document = $this->loadXml(
+            $this->entryContents($archive, 'xl/styles.xml'),
+            'Format sel XLSX tidak dapat dibaca.',
+        );
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('m', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        $customFormats = [];
+        foreach ($xpath->query('//m:numFmts/m:numFmt') ?: [] as $format) {
+            if ($format instanceof DOMElement) {
+                $customFormats[(int) $format->getAttribute('numFmtId')] = $format->getAttribute('formatCode');
+            }
+        }
+
+        $builtInDateFormats = array_fill_keys([
+            14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33,
+            34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58,
+        ], true);
+        $dateStyles = [];
+        foreach ($xpath->query('//m:cellXfs/m:xf') ?: [] as $styleIndex => $style) {
+            if (! $style instanceof DOMElement) {
+                continue;
+            }
+
+            $formatId = (int) $style->getAttribute('numFmtId');
+            $formatCode = preg_replace(
+                '/"[^"]*"|\\\\.|\\[[^]]*\\]/',
+                '',
+                mb_strtolower($customFormats[$formatId] ?? ''),
+            ) ?? '';
+            if (isset($builtInDateFormats[$formatId]) || preg_match('/[ymd]/', $formatCode) === 1) {
+                $dateStyles[(int) $styleIndex] = true;
+            }
+        }
+
+        return $dateStyles;
     }
 
     private function assertReadableWorkbook(string $path): void
@@ -154,9 +201,10 @@ class MonitoringXlsxReader
 
     /**
      * @param  list<string>  $sharedStrings
-     * @return array{headers:list<string>, rows:list<array{row:int, values:array<string, ?string>}>}
+     * @param  array<int, true>  $dateStyles
+     * @return array{headers:list<string>, header_labels:array<string, string>, rows:list<array{row:int, values:array<string, ?string>, date_columns?:list<string>}>}
      */
-    private function readWorksheet(string $xml, array $sharedStrings): array
+    private function readWorksheet(string $xml, array $sharedStrings, bool $includeDateFormats, array $dateStyles): array
     {
         $reader = new XMLReader;
         if (! $reader->XML($xml, null, LIBXML_NONET | LIBXML_COMPACT)) {
@@ -164,6 +212,7 @@ class MonitoringXlsxReader
         }
 
         $cellsByRow = [];
+        $stylesByRow = [];
         $cellCount = 0;
         while ($reader->read()) {
             if ($reader->nodeType !== XMLReader::ELEMENT || $reader->localName !== 'c') {
@@ -180,21 +229,25 @@ class MonitoringXlsxReader
             }
 
             $type = (string) $reader->getAttribute('t');
+            $style = (int) ($reader->getAttribute('s') ?? 0);
             $cellsByRow[(int) $matches[2]][$matches[1]] = $this->cellValue(
                 $reader->readOuterXml(),
                 $type,
                 $sharedStrings,
             );
+            $stylesByRow[(int) $matches[2]][$matches[1]] = $style;
         }
         $reader->close();
 
         $headerCells = $cellsByRow[1] ?? [];
         ksort($headerCells);
         $headersByColumn = [];
+        $headerLabels = [];
         foreach ($headerCells as $column => $header) {
             $normalized = $this->normalizeHeader($header);
             if ($normalized !== '') {
                 $headersByColumn[$column] = $normalized;
+                $headerLabels[$normalized] = trim((string) $header);
             }
         }
 
@@ -209,8 +262,12 @@ class MonitoringXlsxReader
             }
 
             $values = [];
+            $dateColumns = [];
             foreach ($headersByColumn as $column => $header) {
                 $values[$header] = $cells[$column] ?? null;
+                if ($includeDateFormats && isset($dateStyles[$stylesByRow[$rowNumber][$column] ?? 0])) {
+                    $dateColumns[] = $header;
+                }
             }
 
             $hasValue = false;
@@ -222,11 +279,19 @@ class MonitoringXlsxReader
             }
 
             if ($hasValue) {
-                $rows[] = ['row' => $rowNumber, 'values' => $values];
+                $row = ['row' => $rowNumber, 'values' => $values];
+                if ($includeDateFormats) {
+                    $row['date_columns'] = $dateColumns;
+                }
+                $rows[] = $row;
             }
         }
 
-        return ['headers' => array_values($headersByColumn), 'rows' => $rows];
+        return [
+            'headers' => array_values($headersByColumn),
+            'header_labels' => $headerLabels,
+            'rows' => $rows,
+        ];
     }
 
     /** @param list<string> $sharedStrings */

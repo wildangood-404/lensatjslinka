@@ -1,4 +1,4 @@
-<x-dynamic-component :component="$isSuperadmin ? 'layouts.admin' : 'layouts.pumk-admin'" title="Rincian Data Monitoring PUMK">
+<x-layouts.admin title="Rincian Data Monitoring PUMK">
     @php($reasonLabels = [
         'missing_principal' => 'Pokok belum diketahui; periksa data kontrak.',
         'missing_interest' => 'Bunga belum diketahui; periksa data kontrak.',
@@ -51,4 +51,4 @@
         </div>
         {{ $rows->links() }}
     </div>
-</x-dynamic-component>
+</x-layouts.admin>

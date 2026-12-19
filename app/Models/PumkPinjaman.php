@@ -60,6 +60,7 @@ class PumkPinjaman extends Model
         'total_sisa',
         'denda',
         'status_pinjaman',
+        'status_reschedule',
         'source_key',
         'is_active',
         'status',
