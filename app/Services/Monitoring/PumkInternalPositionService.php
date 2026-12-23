@@ -75,6 +75,7 @@ class PumkInternalPositionService
                         'kurang_lancar' => 'Kurang Lancar',
                         'diragukan' => 'Diragukan',
                         'macet' => 'Macet',
+                        'bermasalah' => 'Bermasalah',
                     },
                     'source_kind' => 'calculated',
                     'reason_code' => $value === null ? 'schedule_missing'

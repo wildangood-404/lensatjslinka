@@ -8,7 +8,7 @@ use InvalidArgumentException;
 
 class PumkCollectibilitySummaryService
 {
-    private const CATEGORIES = ['lancar', 'kurang_lancar', 'diragukan', 'macet', 'bermasalah', 'belum_dinilai'];
+    private const CATEGORIES = ['lancar', 'kurang_lancar', 'diragukan', 'macet', 'bermasalah', 'lunas', 'belum_dinilai'];
 
     public function __construct(private readonly PiutangCalculator $calculator) {}
 
@@ -34,25 +34,39 @@ class PumkCollectibilitySummaryService
                 ->count()
             : 0;
 
+        $mitraLoans = [];
         $this->recapScope($scope)
             ->with(['saldoAwal', 'angsuran'])
-            ->chunkById(200, function ($loans) use ($selectedCategory, &$amounts, &$unknownBalances, &$cacheDifferences): void {
+            ->chunkById(200, function ($loans) use (&$mitraLoans): void {
                 foreach ($loans as $loan) {
                     $position = $this->positionForLoan($loan);
-                    $category = $position['category'];
-                    if ($selectedCategory !== null && $category !== $selectedCategory) {
-                        continue;
-                    }
-                    $amount = $position['balance'];
-                    $cacheDifferences += (int) $position['cache_difference'];
-                    if ($amount === null) {
-                        $unknownBalances++;
-
-                        continue;
-                    }
-                    $amounts[$category] = bcadd($amounts[$category], $position['raw_balance'] ?? $amount, 20);
+                    $mitraId = (int) $loan->mitra_id;
+                    $mitraLoans[$mitraId] ??= ['loans' => [], 'positions' => []];
+                    $mitraLoans[$mitraId]['loans'][] = $loan;
+                    $mitraLoans[$mitraId]['positions'][$loan->id] = $position;
                 }
             });
+
+        foreach ($mitraLoans as $mitraData) {
+            $mitraCategory = $this->categoryForMitra($mitraData['loans'], $mitraData['positions']);
+            if ($mitraCategory === null || ($selectedCategory !== null && $mitraCategory !== $selectedCategory)) {
+                continue;
+            }
+            foreach ($mitraData['loans'] as $loan) {
+                $position = $mitraData['positions'][$loan->id];
+                if ($this->categoryForLoan($loan, $position) !== $mitraCategory) {
+                    continue;
+                }
+                $amount = $position['balance'];
+                $cacheDifferences += (int) $position['cache_difference'];
+                if ($amount === null) {
+                    $unknownBalances++;
+
+                    continue;
+                }
+                $amounts[$mitraCategory] = bcadd($amounts[$mitraCategory], $position['raw_balance'] ?? $amount, 20);
+            }
+        }
 
         $rawSubtotal = array_reduce($amounts, fn (string $sum, string $amount): string => bcadd($sum, $amount, 20), '0.00');
 
@@ -86,6 +100,87 @@ class PumkCollectibilitySummaryService
         ];
     }
 
+    /**
+     * @param  array<string, mixed>|null  $position  A previously calculated loan position, when available.
+     */
+    public function categoryForLoan(PumkPinjaman $loan, ?array $position = null): string
+    {
+        if ($loan->status === PumkPinjaman::STATUS_LUNAS) {
+            return 'lunas';
+        }
+
+        $position ??= $this->positionForLoan($loan);
+        $balance = $position['balance'] ?? $position['total_sisa'] ?? null;
+        if ($balance !== null && bccomp((string) $balance, '0.00', 2) === 0) {
+            return 'lunas';
+        }
+
+        return array_key_exists('category', $position)
+            ? (string) $position['category']
+            : self::normalizeCategory(isset($position['kolektibilitas']) ? (string) $position['kolektibilitas'] : null);
+    }
+
+    /**
+     * Klasifikasi mitra bersifat mutual-exclusive.
+     * Mitra lunas hanya jika seluruh pinjaman recap-nya berstatus lunas atau bersaldo nol.
+     * Jika ada pinjaman aktif, kategori mitra diambil dari kategori aktif risiko tertinggi.
+     *
+     * @param iterable<PumkPinjaman> $loans
+     * @param array<int, array<string, mixed>>|null $positions
+     */
+    public function categoryForMitra(iterable $loans, ?array $positions = null): ?string
+    {
+        $loanList = $loans instanceof \Illuminate\Support\Collection ? $loans : collect($loans);
+        if ($loanList->isEmpty()) {
+            return null;
+        }
+
+        $categories = [];
+        $positions ??= [];
+        foreach ($loanList as $loan) {
+            $position = $positions[(int) $loan->id] ?? null;
+            $categories[] = $this->categoryForLoan($loan, $position);
+        }
+
+        $activeCategories = array_values(array_filter(
+            $categories,
+            static fn (string $category): bool => $category !== 'lunas',
+        ));
+        if ($activeCategories === []) {
+            return 'lunas';
+        }
+
+        $riskRank = [
+            'lancar' => 1,
+            'kurang_lancar' => 2,
+            'diragukan' => 3,
+            'macet' => 4,
+            'bermasalah' => 5,
+        ];
+        usort($activeCategories, static fn (string $left, string $right): int =>
+            ($riskRank[$right] ?? 0) <=> ($riskRank[$left] ?? 0));
+
+        return $activeCategories[0] !== 'belum_dinilai'
+            ? $activeCategories[0]
+            : 'belum_dinilai';
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $position  A previously calculated loan position, when available.
+     */
+    public function categoryLabelForLoan(PumkPinjaman $loan, ?array $position = null): string
+    {
+        return match ($this->categoryForLoan($loan, $position)) {
+            'lunas' => 'Lunas',
+            'lancar' => 'Lancar',
+            'kurang_lancar' => 'Kurang Lancar',
+            'diragukan' => 'Diragukan',
+            'macet' => 'Macet',
+            'bermasalah' => 'Bermasalah',
+            default => 'Belum Dinilai',
+        };
+    }
+
     /** Match the table to the same financial category policy as the footer.
      * @param  array<string,mixed>  $filters
      * @return list<int>
@@ -95,16 +190,32 @@ class PumkCollectibilitySummaryService
         if (! in_array($category, self::CATEGORIES, true)) {
             throw new InvalidArgumentException('Kategori kolektibilitas tidak dikenal.');
         }
-        $ids = [];
+        $mitraLoans = [];
         $this->recapScope($this->ownerScope($filters, $mitraCategory))
             ->with(['saldoAwal', 'angsuran'])
-            ->chunkById(200, function ($loans) use ($category, &$ids): void {
+            ->chunkById(200, function ($loans) use (&$mitraLoans): void {
                 foreach ($loans as $loan) {
-                    if ($this->positionForLoan($loan)['category'] === $category) {
-                        $ids[] = $loan->id;
-                    }
+                    $position = $this->positionForLoan($loan);
+                    $mitraId = (int) $loan->mitra_id;
+                    $mitraLoans[$mitraId] ??= ['loans' => [], 'positions' => []];
+                    $mitraLoans[$mitraId]['loans'][] = $loan;
+                    $mitraLoans[$mitraId]['positions'][$loan->id] = $position;
                 }
             });
+
+        $ids = [];
+        foreach ($mitraLoans as $mitraData) {
+            $mitraCategoryValue = $this->categoryForMitra($mitraData['loans'], $mitraData['positions']);
+            if ($mitraCategoryValue !== $category) {
+                continue;
+            }
+            foreach ($mitraData['loans'] as $loan) {
+                $loanCategory = $this->categoryForLoan($loan, $mitraData['positions'][$loan->id] ?? null);
+                if ($loanCategory === $mitraCategoryValue) {
+                    $ids[] = $loan->id;
+                }
+            }
+        }
 
         return $ids;
     }
@@ -127,43 +238,56 @@ class PumkCollectibilitySummaryService
             throw new InvalidArgumentException('Kategori kolektibilitas tidak dikenal.');
         }
 
-        $ids = [];
+        $mitraLoans = [];
         $amounts = array_fill_keys(self::CATEGORIES, '0.00');
         $unknownBalances = 0;
         $cacheDifferences = 0;
         $this->recapScope($this->ownerScope($filters, $mitraCategory))
             ->with(['saldoAwal', 'angsuran', 'rescheduleVersions', 'mitra'])
-            ->chunkById(200, function ($loans) use ($category, $rescheduleStatus, &$ids, &$amounts, &$unknownBalances, &$cacheDifferences): void {
+            ->chunkById(200, function ($loans) use (&$mitraLoans): void {
                 foreach ($loans as $loan) {
                     $position = $this->positionForLoan($loan);
-                    if ($position['category'] !== $category
-                        || ($rescheduleStatus !== null
-                            && PumkRescheduleStatus::statusForLoan($loan, (string) ($loan->mitra?->nama_mitra ?? '')) !== $rescheduleStatus)) {
-                        continue;
-                    }
-                    $ids[] = $loan->id;
-                    $amount = $position['balance'];
-                    $cacheDifferences += (int) $position['cache_difference'];
-                    if ($amount === null) {
-                        $unknownBalances++;
-
-                        continue;
-                    }
-                    $amounts[$category] = bcadd($amounts[$category], $position['raw_balance'] ?? $amount, 20);
+                    $mitraId = (int) $loan->mitra_id;
+                    $mitraLoans[$mitraId] ??= ['loans' => [], 'positions' => []];
+                    $mitraLoans[$mitraId]['loans'][] = $loan;
+                    $mitraLoans[$mitraId]['positions'][$loan->id] = $position;
                 }
             });
 
+        $ids = [];
+        foreach ($mitraLoans as $mitraData) {
+            $mitraCategoryValue = $this->categoryForMitra($mitraData['loans'], $mitraData['positions']);
+            if ($mitraCategoryValue !== $category) {
+                continue;
+            }
+            foreach ($mitraData['loans'] as $loan) {
+                $position = $mitraData['positions'][$loan->id];
+                $loanCategory = $this->categoryForLoan($loan, $position);
+                if ($loanCategory !== $mitraCategoryValue) {
+                    continue;
+                }
+                if ($rescheduleStatus !== null
+                    && PumkRescheduleStatus::statusForLoan($loan, (string) ($loan->mitra?->nama_mitra ?? '')) !== $rescheduleStatus) {
+                    continue;
+                }
+                $ids[] = $loan->id;
+                $amount = $position['balance'];
+                $cacheDifferences += (int) $position['cache_difference'];
+                if ($amount === null) {
+                    $unknownBalances++;
+
+                    continue;
+                }
+                $amounts[$category] = bcadd($amounts[$category], $position['raw_balance'] ?? $amount, 20);
+            }
+        }
+
+        $summary = $this->summarize($filters, $category);
+        $summary['status_flag_mismatches'] = 0;
+
         return [
             'ids' => $ids,
-            'summary' => [
-                'nominal' => array_map(PumkDecimal::roundCents(...), $amounts),
-                'subtotal' => PumkDecimal::roundCents(array_reduce(
-                    $amounts, fn (string $sum, string $amount): string => bcadd($sum, $amount, 20), '0.00',
-                )),
-                'unknown_balances' => $unknownBalances,
-                'cache_differences' => $cacheDifferences,
-                'status_flag_mismatches' => 0,
-            ],
+            'summary' => $summary,
         ];
     }
 

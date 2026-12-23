@@ -31,12 +31,15 @@ class PumkAdminAuthenticationTest extends TestCase
                 'UMKM Binaan',
                 'UMKM Binaan Via BRI',
                 'Proposal Eksternal',
-                'Teras TJSL',
-                'Monitoring',
-                'Berita TJSL INKA',
-            ]);
+            ])
+            ->assertDontSee('Berita TJSL INKA')
+            ->assertDontSee('/monitoring/tjsl')
+            ->assertDontSee('Teras TJSL');
         $this->get(route('pumk-admin.mitra.index'))->assertOk();
-        $this->get(route('admin.home'))->assertOk();
+        $this->get(route('admin.home'))
+            ->assertOk()
+            ->assertDontSee('title="Monitoring"')
+            ->assertDontSee('Berita TJSL INKA');
     }
 
     public function test_legacy_pumk_role_is_promoted_to_admin_by_the_migration_seeder(): void

@@ -1,5 +1,5 @@
 @push('head')
-    @if(in_array($dashboardType, ['tjsl', 'bri'], true))
+    @if($dashboardType === 'bri')
     <link
         rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -9,7 +9,6 @@
     @endif
     <style>
         @include('pages.monitoring.styles.shared')
-        @include('pages.monitoring.styles.tjsl')
         @include('pages.monitoring.styles.pumk')
         @include('pages.monitoring.styles.bri')
         @include('pages.monitoring.styles.adjustments')

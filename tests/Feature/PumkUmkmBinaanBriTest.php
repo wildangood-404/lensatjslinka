@@ -123,6 +123,37 @@ class PumkUmkmBinaanBriTest extends TestCase
         $this->get(route('pumk-admin.umkm-binaan.show', $bri))->assertNotFound();
     }
 
+    public function test_bri_outstanding_report_tables_have_clear_alignment_and_grid_styles(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $content = $this->get(route('pumk-admin.umkm-binaan-bri.report-outstanding'))
+            ->assertOk()
+            ->assertSee('Cetak')
+            ->getContent();
+
+        foreach ([
+            'Rekapitulasi Outstanding Berdasarkan Unit &amp; KC BRI',
+            'Rekapitulasi Outstanding Berdasarkan Sektor Usaha',
+            'Rekapitulasi Kualitas Piutang',
+            '.outstanding-table th,.outstanding-table td{border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:10px 16px}',
+            '.outstanding-table thead th{border-bottom:2px solid #cbd5e1;background:#eff6ff;color:#0f172a',
+            '.outstanding-table tbody tr:nth-child(odd){background:#fff}',
+            '.outstanding-table tbody tr:nth-child(even){background:rgba(248,250,252,.7)}',
+            '.outstanding-table tbody tr:hover{background:rgba(239,246,255,.6)}',
+            '.outstanding-table .text-left{text-align:left}',
+            '.outstanding-table .number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}',
+            '.outstanding-table .center{text-align:center}',
+            '.outstanding-table tfoot td{border-top:2px solid #cbd5e1;background:#f1f5f9;font-weight:600}',
+            'onclick="window.print()"',
+        ] as $expectedMarkup) {
+            $this->assertStringContainsString($expectedMarkup, $content);
+        }
+
+        $this->assertSame(3, substr_count($content, '<table class="outstanding-table"'));
+        $this->assertSame(3, substr_count($content, '<div class="outstanding-table-wrap"'));
+    }
+
     public function test_bri_form_and_excel_import_save_the_bri_category(): void
     {
         $this->actingAs($this->pumkAdmin(), 'admin');

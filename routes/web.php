@@ -50,7 +50,6 @@ Route::post('/login', [PublicAuthController::class, 'login'])->name('login.store
 Route::middleware('auth:web')->group(function () {
     Route::get('/home', [PageController::class, 'showcase'])->name('home');
     Route::get('/monitoring', [PageController::class, 'home'])->name('monitoring.dashboard');
-    Route::get('/monitoring/tjsl', [PageController::class, 'monitoringTjsl'])->name('monitoring.tjsl');
     Route::get('/monitoring/pumk-bri', [PageController::class, 'monitoringBri'])->name('monitoring.bri');
     Route::get('/monitoring/pumk-inka', [PageController::class, 'monitoringInka'])->name('monitoring.inka');
     Route::post('/logout', [PublicAuthController::class, 'logout'])->name('public.logout');
@@ -89,8 +88,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/report-program/export/excel', [ProgramReportController::class, 'exportExcel'])->name('report-program.export.excel');
         Route::get('/report-program/export/pdf', [ProgramReportController::class, 'exportPdf'])->name('report-program.export.pdf');
         Route::get('/report-program/export/{type}/{format}', [ProgramReportController::class, 'exportType'])
-            ->whereIn('type', ['all', 'program', 'tpb', 'year', 'month', 'region', 'strategy-csv', 'strategy-priority', 'strategy-pendidikan', 'strategy-lingkungan', 'strategy-umk', 'strategy-non-priority', 'sroi'])
-            ->whereIn('format', ['pdf', 'excel'])
+            ->whereIn('type', ['all', 'program', 'detail-program', 'pillar-detail', 'tpb', 'year', 'month', 'region', 'strategy-csv', 'strategy-priority', 'strategy-pendidikan', 'strategy-lingkungan', 'strategy-umk', 'strategy-non-priority', 'sroi'])
+            ->whereIn('format', ['print', 'pdf', 'excel'])
             ->name('report-program.export.type');
         Route::get('/report-program', ProgramReportController::class)->name('report-program');
         Route::get('/program-tjsl/export/pdf', [AdminProgramController::class, 'exportStatusPdf'])->name('programs.export.pdf');
@@ -121,6 +120,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/program-tjsl/{program}/laporan-akhir', [AdminProgramController::class, 'storeLaporanAkhir'])->name('programs.laporan-akhir.store');
         Route::get('/program-tjsl/{program}/bast-dokumentasi', [AdminProgramController::class, 'phaseTwo'])->name('programs.phase2');
         Route::post('/program-tjsl/{program}/bast', [AdminProgramController::class, 'uploadBast'])->name('programs.bast.store');
+        Route::get('/program-tjsl/{program}/download-all', [AdminProgramController::class, 'downloadAll'])->name('programs.download-all');
         Route::get('/program-tjsl/create/{jenisKerjasama}', [AdminProgramController::class, 'createCooperationForm'])
             ->where('jenisKerjasama', 'pks|non-pks')
             ->name('programs.cooperation.form');
@@ -183,6 +183,14 @@ Route::prefix('admin-pumk')->name('pumk-admin.')->group(function () {
         Route::get('/home', PumkAdminDashboardController::class)->name('home');
         Route::get('/monitoring/kunjungan-tahunan', PumkAnnualMonitoringController::class)->name('monitoring.annual');
         Route::get('/umkm-binaan/report-outstanding', PumkOutstandingReportController::class)->name('umkm-binaan.report-outstanding');
+        Route::get('/umkm-binaan/report-outstanding/export/{section}/{format}', [PumkOutstandingReportController::class, 'sectionExport'])
+            ->whereIn('section', ['all', 'reschedule', 'wilayah', 'sektor', 'mitra-reschedule'])
+            ->whereIn('format', ['print', 'pdf', 'excel'])
+            ->name('umkm-binaan.report-outstanding.export');
+        Route::get('/umkm-binaan/report-outstanding/kualitas/{kategori}/{format}', [PumkOutstandingReportController::class, 'qualityExport'])
+            ->whereIn('kategori', ['lancar', 'kurang_lancar', 'diragukan', 'macet', 'bermasalah', 'lunas'])
+            ->whereIn('format', ['print', 'pdf', 'excel'])
+            ->name('umkm-binaan.report-outstanding.quality-export');
         Route::get('/umkm-binaan/daftar', [PumkMitraController::class, 'index'])->name('umkm-binaan.index');
         Route::get('/umkm-binaan/template.xlsx', [PumkUmkmBinaanImportController::class, 'template'])->name('umkm-binaan.template');
         Route::post('/umkm-binaan/import', [PumkUmkmBinaanImportController::class, 'import'])->name('umkm-binaan.import');
@@ -229,6 +237,10 @@ Route::prefix('admin-pumk')->name('pumk-admin.')->group(function () {
             Route::get('/pumk-bri/realisasi/{realization}/dokumen/unduh', [PumkBriController::class, 'downloadDocument'])
                 ->whereNumber('realization')->name('pumk-bri.documents.download');
             Route::get('/report-outstanding', PumkOutstandingReportController::class)->name('report-outstanding');
+            Route::get('/report-outstanding/kualitas/{kategori}/{format}', [PumkOutstandingReportController::class, 'briQualityExport'])
+                ->whereIn('kategori', ['lancar', 'kurang_lancar', 'diragukan', 'macet', 'lunas'])
+                ->whereIn('format', ['print', 'pdf', 'excel'])
+                ->name('report-outstanding.quality-export');
             Route::get('/daftar', [\App\Http\Controllers\PumkBriMonthlySnapshotController::class, 'index'])->name('index');
             Route::get('/create', [\App\Http\Controllers\PumkBriMonthlySnapshotController::class, 'create'])->name('create');
             Route::post('/', [PumkMitraController::class, 'store'])->name('store');
@@ -319,8 +331,8 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
         Route::get('/report-program/export/excel', [ProgramReportController::class, 'exportExcel'])->name('report-program.export.excel');
         Route::get('/report-program/export/pdf', [ProgramReportController::class, 'exportPdf'])->name('report-program.export.pdf');
         Route::get('/report-program/export/{type}/{format}', [ProgramReportController::class, 'exportType'])
-            ->whereIn('type', ['all', 'program', 'tpb', 'year', 'month', 'region', 'strategy-csv', 'strategy-priority', 'strategy-pendidikan', 'strategy-lingkungan', 'strategy-umk', 'strategy-non-priority', 'sroi'])
-            ->whereIn('format', ['pdf', 'excel'])
+            ->whereIn('type', ['all', 'detail-program', 'pillar-detail', 'program', 'tpb', 'year', 'month', 'region', 'strategy-csv', 'strategy-priority', 'strategy-pendidikan', 'strategy-lingkungan', 'strategy-umk', 'strategy-non-priority', 'sroi'])
+            ->whereIn('format', ['print', 'pdf', 'excel'])
             ->name('report-program.export.type');
         Route::get('/report-program', ProgramReportController::class)->name('report-program');
         Route::get('/pumk', fn (Request $request) => redirect()->route(
@@ -330,10 +342,22 @@ Route::prefix('superadmin')->name('superadmin.')->group(function () {
         ))->name('pumk.index');
         Route::get('/umkm-binaan/report-outstanding', PumkOutstandingReportController::class)
             ->name('umkm-binaan.report-outstanding');
+        Route::get('/umkm-binaan/report-outstanding/export/{section}/{format}', [PumkOutstandingReportController::class, 'sectionExport'])
+            ->whereIn('section', ['all', 'reschedule', 'wilayah', 'sektor', 'mitra-reschedule'])
+            ->whereIn('format', ['print', 'pdf', 'excel'])
+            ->name('umkm-binaan.report-outstanding.export');
+        Route::get('/umkm-binaan/report-outstanding/kualitas/{kategori}/{format}', [PumkOutstandingReportController::class, 'qualityExport'])
+            ->whereIn('kategori', ['lancar', 'kurang_lancar', 'diragukan', 'macet', 'bermasalah', 'lunas'])
+            ->whereIn('format', ['print', 'pdf', 'excel'])
+            ->name('umkm-binaan.report-outstanding.quality-export');
         Route::get('/umkm-binaan/daftar', [SuperAdminPumkMonitoringController::class, 'mitra'])
             ->name('umkm-binaan.index');
         Route::get('/umkm-binaan-bri/report-outstanding', PumkOutstandingReportController::class)
             ->name('umkm-binaan-bri.report-outstanding');
+        Route::get('/umkm-binaan-bri/report-outstanding/kualitas/{kategori}/{format}', [PumkOutstandingReportController::class, 'briQualityExport'])
+            ->whereIn('kategori', ['lancar', 'kurang_lancar', 'diragukan', 'macet', 'lunas'])
+            ->whereIn('format', ['print', 'pdf', 'excel'])
+            ->name('umkm-binaan-bri.report-outstanding.quality-export');
         Route::get('/umkm-binaan-bri/daftar', [PumkBriMonthlySnapshotController::class, 'index'])
             ->name('umkm-binaan-bri.index');
         Route::get('/umkm-binaan-bri/profil/{mitra}', [PumkBriMonthlySnapshotController::class, 'show'])

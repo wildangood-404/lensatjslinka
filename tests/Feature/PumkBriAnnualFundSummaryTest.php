@@ -52,6 +52,16 @@ class PumkBriAnnualFundSummaryTest extends TestCase
             ->assertSee('Perhitungan Dana Tahunan PUMK BRI')
             ->assertSee('Jasmin (Jasa Administrasi)')
             ->assertSee('OS (Outstanding)')
+            ->assertSeeInOrder([
+                'Tahun',
+                'Total Dana Ditransfer',
+                'Angsuran Pokok',
+                'Jasmin (Jasa Administrasi)',
+                'OS (Outstanding)',
+                'Sisa Dana Akhir Tahun',
+                'Penyaluran',
+                'Aksi',
+            ])
             ->assertSee('Input data rekap dana tahunan PUMK BRI secara manual.')
             ->assertSee('name="sisa_dana_akhir" type="text"', false)
             ->assertSee('2.000.000.000')

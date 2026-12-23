@@ -33,7 +33,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PumkMitraController extends Controller
 {
-    public function index(Request $request, PumkCollectibilitySummaryService $collectibilitySummary): View
+    public function index(Request $request, PumkCollectibilitySummaryService $collectibilitySummary): View|RedirectResponse
     {
         return app(PumkMitraPages::class)->index($request, $collectibilitySummary, $this->sourceCategory($request));
     }

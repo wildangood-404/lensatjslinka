@@ -414,9 +414,10 @@ class PumkInternalMonitoringYearTest extends TestCase
         $loan = $this->loan('2026-11-01', 10_000_000, 0);
         $this->payment($loan, '2026-12-01', 1_000_000);
         $this->payment($loan, '2027-01-01', 2_000_000);
-        foreach (['monitoring.tjsl', 'monitoring.bri', 'monitoring.inka'] as $route) {
+        foreach (['monitoring.bri', 'monitoring.inka'] as $route) {
             $this->get(route($route))->assertRedirect(route('login'));
         }
+        $this->get('/monitoring/tjsl')->assertNotFound();
 
         $user = User::factory()->create(['role' => 'admin', 'is_active' => true, 'must_change_password' => false]);
         $first = $this->actingAs($user, 'web')->get(route('monitoring.inka', ['year' => 2026]));
@@ -530,18 +531,13 @@ class PumkInternalMonitoringYearTest extends TestCase
         $this->assertSame(1_000_000.0, $data['kolektibilitas']->sum('nilai'));
     }
 
-    public function test_only_selected_dashboard_is_rendered_and_old_bri_year_link_redirects(): void
+    public function test_bri_and_inka_dashboards_remain_separate_and_old_bri_year_link_redirects(): void
     {
         $user = User::factory()->create(['role' => 'admin', 'is_active' => true, 'must_change_password' => false]);
-        $this->actingAs($user, 'web')->get(route('monitoring.tjsl'))
-            ->assertOk()->assertSee('id="per-pilar-chart"', false)
-            ->assertSee('leaflet@1.9.4/dist/leaflet.js')
-            ->assertDontSee('id="pumk-live-sector-chart"', false)
-            ->assertDontSee('id="pumk-portfolio-chart"', false);
-        $this->get(route('monitoring.bri'))
+        $bri = $this->actingAs($user, 'web')->get(route('monitoring.bri'));
+        $bri
             ->assertOk()->assertSee('id="pumk-portfolio-chart"', false)
             ->assertSee('leaflet@1.9.4/dist/leaflet.js')
-            ->assertDontSee('id="per-pilar-chart"', false)
             ->assertDontSee('id="pumk-live-sector-chart"', false);
         $this->get(route('monitoring.inka'))
             ->assertOk()->assertSee('id="pumk-live-sector-chart"', false)

@@ -8,12 +8,13 @@ use App\Models\PumkPinjamanDokumen;
 use App\Models\PumkSektorUsaha;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class PumkMitraPages
 {
-    public function index(Request $request, PumkCollectibilitySummaryService $collectibilitySummary, string $sourceCategory = 'reguler'): View
+    public function index(Request $request, PumkCollectibilitySummaryService $collectibilitySummary, string $sourceCategory = 'reguler'): View|RedirectResponse
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
@@ -25,6 +26,10 @@ class PumkMitraPages
         ]);
         $statusFilter = $filters['status'] ?? 'aktif';
         $selectedCollectibility = $filters['kolektibilitas'] ?? null;
+        if ($sourceCategory === 'reguler' && $selectedCollectibility === 'lunas' && $statusFilter !== 'semua') {
+            return redirect()->route($request->route()->getName(), [...$filters, 'status' => 'semua']);
+        }
+
         $selectedRescheduleStatus = $filters['status_reschedule'] ?? null;
         $selectedRecap = $selectedCollectibility !== null
             ? $collectibilitySummary->matchingLoanIdsWithSummary($filters, $selectedCollectibility, $sourceCategory, $selectedRescheduleStatus)
@@ -82,7 +87,7 @@ class PumkMitraPages
         foreach ($mitraList as $mitra) {
             foreach ($mitra->pinjaman as $pinjaman) {
                 $position = $collectibilitySummary->positionForLoan($pinjaman);
-                $pinjaman->setAttribute('rekap_category', $position['category']);
+                $pinjaman->setAttribute('rekap_category', $collectibilitySummary->categoryForLoan($pinjaman, $position));
                 $pinjaman->setAttribute('rekap_balance', $position['balance']);
                 $pinjaman->setAttribute(
                     'reschedule_category',
@@ -203,6 +208,7 @@ class PumkMitraPages
             'diragukan' => 'Diragukan',
             'macet' => 'Macet',
             'bermasalah' => 'Bermasalah',
+            'lunas' => 'Lunas',
         ];
     }
 }

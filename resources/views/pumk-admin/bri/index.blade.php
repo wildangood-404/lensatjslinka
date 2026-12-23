@@ -331,9 +331,9 @@
                         <th>Total Dana Ditransfer</th>
                         <th>Angsuran Pokok</th>
                         <th>Jasmin (Jasa Administrasi)</th>
-                        <th>Penyaluran</th>
                         <th>OS (Outstanding)</th>
                         <th>Sisa Dana Akhir Tahun</th>
+                        <th>Penyaluran</th>
                         <th>Aksi</th>
                     </tr>
                     </thead>
@@ -344,9 +344,9 @@
                             <td class="amount">{{ $rupiah($summary->total_dana_ditransfer) }}</td>
                             <td class="amount">{{ $rupiah($summary->angsuran_pokok) }}</td>
                             <td class="amount">{{ $rupiah($summary->jasmin) }}</td>
-                            <td class="amount">{{ $rupiah($summary->penyaluran) }}</td>
                             <td class="amount">{{ $rupiah($summary->os) }}</td>
                             <td class="amount">{{ $rupiah($summary->sisa_dana_akhir) }}</td>
+                            <td class="amount">{{ $rupiah($summary->penyaluran) }}</td>
                             <td class="center">
                                 <button
                                     type="button"

@@ -100,24 +100,6 @@
                 <span class="pumk-nav-label">Proposal Eksternal</span>
             </a>
 
-            <div>
-                <button type="button" class="pumk-menu-button" data-pumk-menu aria-expanded="{{ request()->routeIs('admin.teras.*') ? 'true' : 'false' }}">
-                    <span><svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="m4 7 8-4 8 4-8 4-8-4Zm0 0v10l8 4 8-4V7"/></svg><span class="pumk-nav-label">Teras TJSL</span></span>
-                    <svg class="pumk-chevron" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
-                </button>
-                <div class="pumk-submenu" data-pumk-submenu @if(! request()->routeIs('admin.teras.*')) hidden @endif>
-                    <a href="{{ route('admin.teras.products.index') }}">Produk</a>
-                    <a href="{{ route('admin.teras.packages.index') }}">Paket</a>
-                </div>
-            </div>
-
-            <a href="{{ route('monitoring.tjsl') }}" class="pumk-nav-link">
-                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M4 5h16v14H4zM7 15l3-3 2 2 4-5 2 2"/></svg><span class="pumk-nav-label">Monitoring</span>
-            </a>
-            <a href="{{ route('admin.news.index') }}" class="pumk-nav-link {{ request()->routeIs('admin.news.*') ? 'is-active' : '' }}">
-                <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M4 5h16v14H4zM7 9h10M7 12h10M7 15h6"/></svg><span class="pumk-nav-label">Berita TJSL INKA</span>
-            </a>
-
             @endunless
 
             <form method="POST" action="{{ route('pumk-admin.logout') }}" class="pumk-logout">

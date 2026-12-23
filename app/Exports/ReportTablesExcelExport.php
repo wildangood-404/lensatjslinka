@@ -43,8 +43,33 @@ final class ReportTablesExcelExport
             $sheet->mergeCells('A'.$emptyRow.':'.$lastColumn.$emptyRow);
             $sheet->setCellValue('A'.$emptyRow, $table['emptyMessage']);
         } else {
-            foreach ($table['rows'] as $row) {
-                $sheet->fromArray([$row], null, 'A'.$nextRow);
+            foreach ($table['rows'] as $rowIndex => $row) {
+                $rowType = $table['rowTypes'][$rowIndex] ?? 'data';
+                if ($table['type'] === 'detail-program' && $rowType === 'data') {
+                    $rowSpan = (int) ($table['rowSpans'][$rowIndex] ?? 1);
+                    $sheet->setCellValue('A'.$nextRow, $row[0]);
+                    if ($rowSpan > 0) {
+                        $sheet->setCellValue('B'.$nextRow, $row[1]);
+                        if ($rowSpan > 1) {
+                            $sheet->mergeCells('B'.$nextRow.':B'.($nextRow + $rowSpan - 1));
+                        }
+                        $sheet->getStyle('B'.$nextRow.':B'.($nextRow + $rowSpan - 1))
+                            ->getAlignment()
+                            ->setVertical(Alignment::VERTICAL_TOP);
+                    }
+                    $sheet->fromArray([array_slice($row, 2)], null, 'C'.$nextRow);
+                } elseif ($rowType === 'subtotal') {
+                    $sheet->mergeCells('A'.$nextRow.':'.$this->columnName($table['totalLabelSpan']).$nextRow);
+                    $sheet->setCellValue('A'.$nextRow, $row[0]);
+                    $sheet->fromArray([array_slice($row, $table['totalLabelSpan'])], null, $this->columnName($table['totalLabelSpan'] + 1).$nextRow);
+                    $sheet->getStyle('A'.$nextRow.':'.$lastColumn.$nextRow)->getFont()->setBold(true);
+                    $sheet->getStyle('A'.$nextRow.':'.$lastColumn.$nextRow)->getFill()
+                        ->setFillType(Fill::FILL_SOLID)
+                        ->getStartColor()
+                        ->setRGB('F1F5F9');
+                } else {
+                    $sheet->fromArray([$row], null, 'A'.$nextRow);
+                }
                 $nextRow++;
             }
         }
@@ -77,14 +102,21 @@ final class ReportTablesExcelExport
             $columnName = $this->columnName($index + 1);
             $format = match ($column['format']) {
                 'currency', 'integer' => '#,##0',
-                'percentage' => '0.0%',
+                'percentage' => '0.'.str_repeat('0', (int) ($column['precision'] ?? 1)).'%',
                 default => null,
             };
             if ($format !== null) {
                 $sheet->getStyle($columnName.'5:'.$columnName.$totalRow)->getNumberFormat()->setFormatCode($format);
                 $sheet->getStyle($columnName.'5:'.$columnName.$totalRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             }
-            $sheet->getColumnDimension($columnName)->setAutoSize(true);
+            if ($table['type'] === 'pillar-detail' && $column['label'] === 'Prioritas') {
+                $sheet->getColumnDimension($columnName)->setWidth(28);
+                $sheet->getStyle($columnName.'5:'.$columnName.$totalRow)->getAlignment()
+                    ->setWrapText(true)
+                    ->setVertical(Alignment::VERTICAL_TOP);
+            } else {
+                $sheet->getColumnDimension($columnName)->setAutoSize(true);
+            }
         }
 
         $sheet->getRowDimension(4)->setRowHeight(32);

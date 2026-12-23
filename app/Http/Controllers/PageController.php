@@ -14,7 +14,6 @@ use App\Services\Monitoring\PumkInternalMonitoringService;
 use App\Services\PublicPages\PublicProgramDetails;
 use App\Services\PublicPages\PublicProgramDocuments;
 use App\Services\PublicPages\PublicProgramOverview;
-use App\Services\PublicPages\TjslDashboardPage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,31 +34,18 @@ class PageController extends Controller
         return json_decode(file_get_contents(resource_path("data/{$file}.json")), true) ?? [];
     }
 
-    public function home(Request $request): View|RedirectResponse
+    public function home(Request $request): RedirectResponse
     {
         if ($request->has('pumk_year')) {
             return redirect()->route('monitoring.bri', ['pumk_year' => $request->query('pumk_year')]);
         }
 
-        return $this->monitoringTjsl($request);
+        return redirect()->route('home');
     }
 
     public function showcase(): View
     {
         return view('pages.home-showcase');
-    }
-
-    public function monitoringTjsl(Request $request): View
-    {
-        $filters = $request->validate([
-            'tahun' => ['nullable', 'integer', 'between:1900,2100'],
-            'bulan' => ['nullable', 'integer', 'between:1,12'],
-            'tpb_dashboard_id' => ['nullable', 'integer', 'exists:tpb_dashboard,id'],
-            'is_program_prioritas' => ['nullable', 'in:0,1'],
-            'pillar_id' => ['nullable', 'integer', 'exists:pillars,id'],
-        ]);
-
-        return app(TjslDashboardPage::class)->monitoringTjsl($filters);
     }
 
     public function monitoringBri(Request $request): View

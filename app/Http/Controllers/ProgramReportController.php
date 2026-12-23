@@ -8,13 +8,14 @@ use App\Models\Program;
 use App\Models\ProgramKerjaRka;
 use App\Models\ProgramTpbAllocation;
 use App\Models\TpbDashboard;
-use App\Models\TpbRkaBudget;
+use App\Services\ProgramKerjaRkaSummary;
 use App\Services\ProgramRealizationSummary;
+use App\Services\ProgramReportQuery;
 use App\Services\ProgramReportTableBuilder;
+use App\Services\TpbRkaBudgetSummary;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
@@ -74,8 +75,8 @@ class ProgramReportController extends Controller
 
     public function exportType(Request $request, string $type, string $format): Response|StreamedResponse
     {
-        abort_unless(in_array($format, ['pdf', 'excel'], true), 404);
-        abort_unless($type === 'all' || preg_match('/^(program|tpb|year|month|region|strategy-csv|strategy-priority|strategy-pendidikan|strategy-lingkungan|strategy-umk|strategy-non-priority|sroi)$/', $type) === 1, 404);
+        abort_unless(in_array($format, ['print', 'pdf', 'excel'], true), 404);
+        abort_unless($type === 'all' || preg_match('/^(program|detail-program|pillar-detail|tpb|year|month|region|strategy-csv|strategy-priority|strategy-pendidikan|strategy-lingkungan|strategy-umk|strategy-non-priority|sroi)$/', $type) === 1, 404);
 
         $data = $this->buildReportData($request);
         $allTables = app(ProgramReportTableBuilder::class)->build($data);
@@ -100,6 +101,19 @@ class ProgramReportController extends Controller
                 $spreadsheet->disconnectWorksheets();
             }, $filename, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Cache-Control' => 'private, no-store, max-age=0',
+            ]);
+        }
+
+        if ($format === 'print') {
+            $html = view('admin.report-program.pdf.tables', [
+                'tables' => $tables,
+                'documentTitle' => $type === 'all' ? 'Semua Report Program TJSL' : $tables[0]['title'],
+                'printPreview' => true,
+            ])->render();
+
+            return response($html, 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
                 'Cache-Control' => 'private, no-store, max-age=0',
             ]);
         }
@@ -151,23 +165,7 @@ class ProgramReportController extends Controller
             ? $periodStart->copy()->endOfYear()->endOfDay()
             : $periodStart->copy()->endOfMonth()->endOfDay();
 
-        $programs = Program::query()
-            ->with(['pillar', 'assistanceItems', 'actualAssistanceItems', 'tpbAllocations'])
-            ->where(function (Builder $query) use ($periodStart, $periodEnd): void {
-                $query->whereBetween('tanggal_program', [$periodStart->toDateString(), $periodEnd->toDateString()])
-                    ->orWhere(function (Builder $fallback) use ($periodStart, $periodEnd): void {
-                        $fallback->whereNull('tanggal_program')
-                            ->whereBetween('created_at', [$periodStart, $periodEnd]);
-                    });
-            })
-            ->when(isset($filters['pillar_id']), fn (Builder $query) => $query->where('pillar_id', $filters['pillar_id']))
-            ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']))
-            ->when(isset($filters['tpb_dashboard_id']), fn (Builder $query) => $query->whereHas('tpbAllocations', fn (Builder $allocations) => $allocations
-                ->where('tpb_dashboard_id', $filters['tpb_dashboard_id'])->where('tahun', $selectedYear)))
-            ->when(isset($filters['is_program_prioritas']), fn (Builder $query) => $query->where('is_program_prioritas', (bool) $filters['is_program_prioritas']))
-            ->orderByDesc('tanggal_program')
-            ->orderByDesc('created_at')
-            ->get();
+        $programs = app(ProgramReportQuery::class)->forPeriod($selectedYear, $selectedMonth, $filters);
 
         $rows = $programs->map(function (Program $program) use ($selectedYear, $filters): array {
             $goods = $program->actualAssistanceItems->where('tipe', 'barang')->values();
@@ -213,7 +211,7 @@ class ProgramReportController extends Controller
                 'tpb_allocations' => $allocations,
             ];
         });
-        $programKerjaReport = $this->buildProgramKerjaReport($selectedYear, $selectedMonth, $filters);
+        $programKerjaReport = app(ProgramKerjaRkaSummary::class)->forReport($selectedYear, $selectedMonth, $filters);
         $yearPrograms = Program::query()
             ->with(['actualAssistanceItems', 'tpbAllocations'])
             ->when(isset($filters['pillar_id']), fn (Builder $query) => $query->where('pillar_id', $filters['pillar_id']))
@@ -250,6 +248,8 @@ class ProgramReportController extends Controller
                 $realization = app(ProgramRealizationSummary::class)->forProgram($program);
 
                 return [
+                    'program_id' => (int) $program->id,
+                    'program_name' => (string) $program->nama_program,
                     'year' => $year,
                     'planned_budget' => $allocations->isNotEmpty()
                         ? (float) $allocations->sum(fn ($allocation): float => (float) $allocation->rencana_anggaran)
@@ -266,6 +266,18 @@ class ProgramReportController extends Controller
             'cash_total' => (float) $yearRows->sum('cash_amount'),
             'valuation_total' => (float) $yearRows->sum('valuation_amount'),
             'total_realization' => (float) $yearRows->sum('total_realization'),
+            'filter_sources' => $yearRows->map(fn (array $row): array => [
+                'program_id' => $row['program_id'],
+                'name' => $row['program_name'],
+                'count' => 1,
+                'planned' => $row['planned_budget'],
+                'filter_cash' => $row['cash_amount'],
+                'filter_valuation' => $row['valuation_amount'],
+                'filter_realized' => $row['total_realization'],
+                'cash' => $row['cash_amount'],
+                'valuation' => $row['valuation_amount'],
+                'realized' => $row['total_realization'],
+            ])->values()->all(),
         ])->sortBy('year')->values();
 
         $goodsItems = $programs->flatMap(fn (Program $program) => $program->actualAssistanceItems->where('tipe', 'barang'));
@@ -289,31 +301,11 @@ class ProgramReportController extends Controller
             ? round($summary['priority_completed'] / $summary['priority_total'] * 100, 1)
             : 0;
 
-        $rkaBudgetQuery = TpbRkaBudget::query()->where('tahun', $selectedYear)
-            ->when(isset($filters['tpb_dashboard_id']), fn (Builder $query) => $query->where('tpb_dashboard_id', $filters['tpb_dashboard_id']));
-        if ($selectedMonth !== null) {
-            $rkaBudgetsByTpb = (clone $rkaBudgetQuery)
-                ->where('bulan', $selectedMonth)
-                ->pluck('pagu_anggaran', 'tpb_dashboard_id')
-                ->map(fn ($amount): float => (float) $amount);
-        } else {
-            $annualRkaBudgets = (clone $rkaBudgetQuery)
-                ->where('bulan', 0)
-                ->get(['tpb_dashboard_id', 'pagu_anggaran']);
-            $rkaBudgetsByTpb = (clone $rkaBudgetQuery)
-                ->whereBetween('bulan', [1, 12])
-                ->selectRaw('tpb_dashboard_id, SUM(pagu_anggaran) AS total')
-                ->groupBy('tpb_dashboard_id')
-                ->pluck('total', 'tpb_dashboard_id')
-                ->map(fn ($amount): float => (float) $amount);
-
-            foreach ($annualRkaBudgets as $annualRkaBudget) {
-                $rkaBudgetsByTpb->put(
-                    (int) $annualRkaBudget->tpb_dashboard_id,
-                    (float) $annualRkaBudget->pagu_anggaran,
-                );
-            }
-        }
+        $rkaBudgetsByTpb = app(TpbRkaBudgetSummary::class)->forPeriod(
+            $selectedYear,
+            $selectedMonth,
+            isset($filters['tpb_dashboard_id']) ? (int) $filters['tpb_dashboard_id'] : null,
+        );
         $rkaBudget = (float) $rkaBudgetsByTpb->sum();
         $rkaStart = $selectedMonth === null
             ? Carbon::create($selectedYear, 1, 1)->startOfDay()
@@ -346,6 +338,17 @@ class ProgramReportController extends Controller
                 'cash_total' => (float) $monthRows->sum(fn (array $row): float => (float) $row['cash_amount']),
                 'valuation_total' => (float) $monthRows->sum(fn (array $row): float => (float) $row['valuation_amount']),
                 'total_realization' => (float) $monthRows->sum(fn (array $row): float => (float) $row['total_realization']),
+                'filter_sources' => $monthRows->map(fn (array $row): array => [
+                    'program_id' => (int) $row['program']->id,
+                    'name' => (string) $row['program']->nama_program,
+                    'count' => 1,
+                    'filter_cash' => (float) $row['cash_amount'],
+                    'filter_valuation' => (float) $row['valuation_amount'],
+                    'filter_realized' => (float) $row['total_realization'],
+                    'cash' => (float) $row['cash_amount'],
+                    'valuation' => (float) $row['valuation_amount'],
+                    'realized' => (float) $row['total_realization'],
+                ])->values()->all(),
             ];
         })->values();
 
@@ -362,6 +365,17 @@ class ProgramReportController extends Controller
                 'cash_total' => (float) $regionRows->sum(fn (array $row): float => (float) $row['cash_amount']),
                 'valuation_total' => (float) $regionRows->sum(fn (array $row): float => (float) $row['valuation_amount']),
                 'total_realization' => (float) $regionRows->sum(fn (array $row): float => (float) $row['total_realization']),
+                'filter_sources' => $regionRows->map(fn (array $row): array => [
+                    'program_id' => (int) $row['program']->id,
+                    'name' => (string) $row['program']->nama_program,
+                    'count' => 1,
+                    'filter_cash' => (float) $row['cash_amount'],
+                    'filter_valuation' => (float) $row['valuation_amount'],
+                    'filter_realized' => (float) $row['total_realization'],
+                    'cash' => (float) $row['cash_amount'],
+                    'valuation' => (float) $row['valuation_amount'],
+                    'realized' => (float) $row['total_realization'],
+                ])->values()->all(),
             ];
         })->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values()
             ->map(function (array $region) use ($summary): array {
@@ -395,6 +409,7 @@ class ProgramReportController extends Controller
                     'cash_total' => 0.0,
                     'valuation_total' => 0.0,
                     'total_realization' => 0.0,
+                    'filter_sources' => [],
                 ];
                 $tpbReportById[$tpbId]['program_ids'][$row['program']->id] = true;
                 $tpbReportById[$tpbId]['planned_budget'] += $allocations->isEmpty()
@@ -403,6 +418,17 @@ class ProgramReportController extends Controller
                 $tpbReportById[$tpbId]['cash_total'] += (float) $row['cash_amount'] * $share;
                 $tpbReportById[$tpbId]['valuation_total'] += (float) $row['valuation_amount'] * $share;
                 $tpbReportById[$tpbId]['total_realization'] += (float) $row['total_realization'] * $share;
+                $tpbReportById[$tpbId]['filter_sources'][] = [
+                    'program_id' => (int) $row['program']->id,
+                    'name' => (string) $row['program']->nama_program,
+                    'count' => 1,
+                    'filter_cash' => (float) $row['cash_amount'],
+                    'filter_valuation' => (float) $row['valuation_amount'],
+                    'filter_realized' => (float) $row['total_realization'],
+                    'cash' => (float) $row['cash_amount'] * $share,
+                    'valuation' => (float) $row['valuation_amount'] * $share,
+                    'realized' => (float) $row['total_realization'] * $share,
+                ];
             }
         }
         $budgetTpbs = $rkaBudgetsByTpb->isNotEmpty()
@@ -417,6 +443,7 @@ class ProgramReportController extends Controller
                 'cash_total' => 0.0,
                 'valuation_total' => 0.0,
                 'total_realization' => 0.0,
+                'filter_sources' => [],
             ];
             $tpbReportById[$tpbId]['planned_budget'] = (float) $plannedBudget;
         }
@@ -553,13 +580,37 @@ class ProgramReportController extends Controller
             return $row;
         })->values();
 
-        $pillars = Pillar::query()->orderBy('name')->get();
-        $pillarSummaries = $pillars->map(function (Pillar $pillar) use ($rows): array {
+        $pillarOrder = array_flip(['Sosial', 'Ekonomi', 'Lingkungan', 'Hukum & Tata Kelola']);
+        $pillars = Pillar::query()->get()
+            ->sort(function (Pillar $left, Pillar $right) use ($pillarOrder): int {
+                $leftOrder = $pillarOrder[$left->name] ?? count($pillarOrder);
+                $rightOrder = $pillarOrder[$right->name] ?? count($pillarOrder);
+                $order = $leftOrder <=> $rightOrder;
+
+                return $order !== 0 ? $order : strnatcasecmp($left->name, $right->name);
+            })->values();
+        $programKerjaRowsByPillar = $programKerjaReport['rows']->groupBy(
+            fn (array $row): string => mb_strtolower(trim((string) $row['program_kerja']->pilar)),
+        );
+        $pillarSummaries = $pillars->map(function (Pillar $pillar) use ($rows, $programKerjaRowsByPillar): array {
             $pillarRows = $rows->filter(fn (array $row): bool => $row['program']->pillar_id === $pillar->id);
+            $programKerjaRows = $programKerjaRowsByPillar->get(mb_strtolower(trim($pillar->name)), collect());
+            $rkaBudget = (float) $programKerjaRows->sum('planned_budget');
+            $cashRealization = (float) $programKerjaRows->sum('cash_amount');
+            $valuationRealization = (float) $programKerjaRows->sum('valuation_amount');
+            $totalRealization = (float) $programKerjaRows->sum('total_realization');
 
             return [
                 'pillar' => $pillar,
                 'total' => $pillarRows->count(),
+                'program_kerja_count' => $programKerjaRows->count(),
+                'rka_budget' => $rkaBudget,
+                'cash_realization' => $cashRealization,
+                'valuation_realization' => $valuationRealization,
+                'total_realization' => $totalRealization,
+                'achievement_percentage' => $rkaBudget > 0
+                    ? round($totalRealization / $rkaBudget * 100, 1)
+                    : 0.0,
                 'realized' => (float) $pillarRows->sum('realized_budget'),
             ];
         });
@@ -587,7 +638,49 @@ class ProgramReportController extends Controller
             : null;
         $pillarDetailRows = $pillarDetail === null
             ? collect()
-            : $rows->filter(fn (array $row): bool => $row['program']->pillar_id === $pillarDetail->id)->values();
+            : $rows->filter(fn (array $row): bool => $row['program']->pillar_id === $pillarDetail->id)
+                ->sort(function (array $left, array $right): int {
+                    $leftProgram = $left['program'];
+                    $rightProgram = $right['program'];
+                    $leftProgramKerja = $leftProgram->programKerjaRka;
+                    $rightProgramKerja = $rightProgram->programKerjaRka;
+
+                    if ($leftProgramKerja === null || $rightProgramKerja === null) {
+                        if ($leftProgramKerja === null && $rightProgramKerja !== null) {
+                            return 1;
+                        }
+                        if ($leftProgramKerja !== null && $rightProgramKerja === null) {
+                            return -1;
+                        }
+                    } else {
+                        $nameOrder = strnatcasecmp(
+                            trim((string) $leftProgramKerja->nama_program_kerja),
+                            trim((string) $rightProgramKerja->nama_program_kerja),
+                        );
+                        if ($nameOrder !== 0) {
+                            return $nameOrder;
+                        }
+
+                        $programKerjaOrder = (int) $leftProgramKerja->id <=> (int) $rightProgramKerja->id;
+                        if ($programKerjaOrder !== 0) {
+                            return $programKerjaOrder;
+                        }
+                    }
+
+                    $leftDate = Carbon::parse($leftProgram->tanggal_program ?? $leftProgram->created_at)->getTimestamp();
+                    $rightDate = Carbon::parse($rightProgram->tanggal_program ?? $rightProgram->created_at)->getTimestamp();
+                    $dateOrder = $rightDate <=> $leftDate;
+
+                    return $dateOrder !== 0
+                        ? $dateOrder
+                        : (int) $leftProgram->id <=> (int) $rightProgram->id;
+                })
+                ->values()
+                ->map(function (array $row) use ($priorityReportRows): array {
+                    $row['priority_label'] = $this->priorityLabelForProgram($row['program'], $priorityReportRows);
+
+                    return $row;
+                });
         $pillarDetailSummary = [
             'program_count' => $pillarDetailRows->count(),
             'planned_budget' => (float) $pillarDetailRows->sum('planned_budget'),
@@ -600,11 +693,13 @@ class ProgramReportController extends Controller
             : 0;
 
         $tpbs = TpbDashboard::query()->orderBy('nomor_tpb')->get();
+        $programDetailReport = $this->buildProgramDetailReport($programKerjaReport['rows'], $selectedYear);
         $reportData = [
             'rows' => $rows,
             'summary' => $summary,
             'programKerjaReportRows' => $programKerjaReport['rows'],
             'programKerjaReportSummary' => $programKerjaReport['summary'],
+            'programDetailReport' => $programDetailReport,
             'pillarSummaries' => $pillarSummaries,
             'pillarDetail' => $pillarDetail,
             'pillarDetailRows' => $pillarDetailRows,
@@ -648,90 +743,163 @@ class ProgramReportController extends Controller
     }
 
     /**
-     * @param  array<string, mixed>  $filters
-     * @return array{rows: Collection<int, array<string, mixed>>, summary: array<string, int|float>}
+     * @param Collection<int, array<string, mixed>> $programKerjaRows
+     * @return array{groups:Collection<int,array<string,mixed>>,grand_total:array<string,mixed>}
      */
-    private function buildProgramKerjaReport(int $selectedYear, ?int $selectedMonth, array $filters): array
+    private function buildProgramDetailReport(Collection $programKerjaRows, int $selectedYear): array
     {
-        $query = ProgramKerjaRka::query()->where('tahun', $selectedYear);
-
-        if (isset($filters['pillar_id'])) {
-            $pillarName = Pillar::query()->whereKey($filters['pillar_id'])->value('name');
-            $query->whereRaw('LOWER(TRIM(pilar)) = ?', [mb_strtolower(trim((string) $pillarName))]);
-        }
-
-        if (isset($filters['tpb_dashboard_id'])) {
-            $tpbNumberLabel = TpbDashboard::query()->whereKey($filters['tpb_dashboard_id'])->value('nomor_tpb');
-            $tpbNumber = preg_match('/\d+/', (string) $tpbNumberLabel, $matches) === 1
-                ? (int) $matches[0]
-                : null;
-            $tpbNumber === null
-                ? $query->whereRaw('1 = 0')
-                : $query->where('no_tpb', $tpbNumber);
-        }
-
-        if (isset($filters['is_program_prioritas'])) {
-            $query->where(function (Builder $priorities) use ($filters): void {
-                if ((bool) $filters['is_program_prioritas']) {
-                    $priorities->whereNotNull('prioritas_bidang')->whereRaw("TRIM(prioritas_bidang) <> ''");
-                } else {
-                    $priorities->whereNull('prioritas_bidang')->orWhereRaw("TRIM(prioritas_bidang) = ''");
-                }
-            });
-        }
-
-        $programKerjaRows = $query
-            ->with(['programs' => function (HasMany $programs) use ($selectedMonth, $filters): void {
-                $programs->with('actualAssistanceItems')
-                    ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']));
-
-                if ($selectedMonth !== null) {
-                    $programs->where(function (Builder $dates) use ($selectedMonth): void {
-                        $dates->whereNotNull('tanggal_program')->whereMonth('tanggal_program', $selectedMonth)
-                            ->orWhere(function (Builder $fallback) use ($selectedMonth): void {
-                                $fallback->whereNull('tanggal_program')->whereMonth('created_at', $selectedMonth);
-                            });
-                    });
-                }
-            }])
-            ->orderBy('no_tpb')
-            ->orderBy('nama_program_kerja')
-            ->get();
-
         $realizationSummary = app(ProgramRealizationSummary::class);
-        $rows = $programKerjaRows->map(function (ProgramKerjaRka $programKerja) use ($realizationSummary): array {
-            $realization = $programKerja->programs->reduce(
-                function (array $totals, Program $program) use ($realizationSummary): array {
-                    $programTotals = $realizationSummary->forProgram($program);
+        $grand = [
+            'rka' => 0.0,
+            'cash' => 0.0,
+            'valuation' => 0.0,
+            'total' => 0.0,
+        ];
+        $groups = $programKerjaRows
+            ->sortBy(fn (array $row): string => (string) $row['program_kerja']->nama_program_kerja)
+            ->groupBy(fn (array $row): string => trim((string) $row['program_kerja']->nama_program_kerja))
+            ->map(function (Collection $rows, string $programKerjaName) use ($realizationSummary, &$grand, $selectedYear): array {
+                $programRows = [];
+                $subtotal = [
+                    'rka' => 0.0,
+                    'cash' => 0.0,
+                    'valuation' => 0.0,
+                    'total' => 0.0,
+                ];
 
-                    return [
-                        'cash_amount' => bcadd($totals['cash_amount'], $programTotals['cash_real'], 2),
-                        'valuation_amount' => bcadd($totals['valuation_amount'], $programTotals['valuation_total'], 2),
-                        'total_realization' => bcadd($totals['total_realization'], $programTotals['total_realization'], 2),
-                    ];
-                },
-                ['cash_amount' => '0.00', 'valuation_amount' => '0.00', 'total_realization' => '0.00'],
-            );
+                foreach ($rows as $row) {
+                    $programKerja = $row['program_kerja'];
+                    foreach ($programKerja->programs as $program) {
+                        $realization = $realizationSummary->forProgram($program);
+                        $allocationRows = $program->tpbAllocations
+                            ->where('tahun', $selectedYear)
+                            ->where('tpb_dashboard_id', $programKerja->no_tpb);
+                        $plannedBudget = $allocationRows->isNotEmpty()
+                            ? (float) $allocationRows->sum(fn ($allocation): float => (float) $allocation->rencana_anggaran)
+                            : (float) $program->rencana_anggaran;
+                        $cash = (float) $realization['cash_real'];
+                        $valuation = (float) $realization['valuation_total'];
+                        $total = (float) $realization['total_realization'];
+                        $percentage = $plannedBudget > 0
+                            ? round($total / $plannedBudget * 100, 2)
+                            : 0.0;
 
-            return [
-                'program_kerja' => $programKerja,
-                'planned_budget' => (float) $programKerja->rka,
-                'cash_amount' => (float) $realization['cash_amount'],
-                'valuation_amount' => (float) $realization['valuation_amount'],
-                'total_realization' => (float) $realization['total_realization'],
-            ];
-        });
+                        $programRows[] = [
+                            'nama_program' => (string) $program->nama_program,
+                            'cid_non_cid' => $programKerja->jenis_program ?: '—',
+                            'pilar' => $programKerja->pilar ?: ($program->effective_pilar ?: '—'),
+                            'tpb' => 'TPB '.$programKerja->no_tpb,
+                            'rka' => $plannedBudget,
+                            'cash' => $cash,
+                            'valuation' => $valuation,
+                            'total' => $total,
+                            'percentage' => $percentage,
+                        ];
+                        $subtotal['rka'] += $plannedBudget;
+                        $subtotal['cash'] += $cash;
+                        $subtotal['valuation'] += $valuation;
+                        $subtotal['total'] += $total;
+                        $grand['rka'] += $plannedBudget;
+                        $grand['cash'] += $cash;
+                        $grand['valuation'] += $valuation;
+                        $grand['total'] += $total;
+                    }
+
+                    if ($programKerja->programs->isEmpty()) {
+                        $plannedBudget = (float) $row['planned_budget'];
+                        $cash = (float) $row['cash_amount'];
+                        $valuation = (float) $row['valuation_amount'];
+                        $total = (float) $row['total_realization'];
+                        $subtotal['rka'] += $plannedBudget;
+                        $subtotal['cash'] += $cash;
+                        $subtotal['valuation'] += $valuation;
+                        $subtotal['total'] += $total;
+                        $grand['rka'] += $plannedBudget;
+                        $grand['cash'] += $cash;
+                        $grand['valuation'] += $valuation;
+                        $grand['total'] += $total;
+                    }
+                }
+
+                $subtotal['percentage'] = $subtotal['rka'] > 0
+                    ? round($subtotal['total'] / $subtotal['rka'] * 100, 2)
+                    : 0.0;
+
+                $first = $rows->first()['program_kerja'];
+
+                return [
+                    'nama_program_kerja' => $programKerjaName,
+                    'cid_non_cid' => $first->jenis_program ?: '—',
+                    'pilar' => $first->pilar ?: '—',
+                    'tpb' => 'TPB '.$first->no_tpb,
+                    'programs' => collect($programRows),
+                    'subtotal' => $subtotal,
+                ];
+            })
+            ->values();
+
+        $grand['percentage'] = $grand['rka'] > 0
+            ? round($grand['total'] / $grand['rka'] * 100, 2)
+            : 0.0;
 
         return [
-            'rows' => $rows,
-            'summary' => [
-                'program_count' => $rows->count(),
-                'planned_budget' => (float) $rows->sum('planned_budget'),
-                'cash_total' => (float) $rows->sum('cash_amount'),
-                'valuation_total' => (float) $rows->sum('valuation_amount'),
-                'actual_realization_total' => (float) $rows->sum('total_realization'),
-            ],
+            'groups' => $groups,
+            'grand_total' => $grand,
         ];
+    }
+
+    private function priorityLabelForProgram(Program $program, array $priorityReportRows): string
+    {
+        foreach ([$program->programKerjaRka?->prioritas_bidang, $program->jenis_program_tpb] as $fieldValue) {
+            $priorityField = trim((string) $fieldValue);
+            $normalizedField = mb_strtolower($priorityField);
+
+            if ($priorityField === '') {
+                continue;
+            }
+
+            if (in_array($normalizedField, ['non-prioritas', 'non prioritas', 'tidak', 'false', '0'], true)) {
+                return 'Non-Prioritas';
+            }
+
+            if (in_array($normalizedField, ['prioritas', 'prioritas umum', 'umum', 'ya', 'true', '1'], true)) {
+                continue;
+            }
+
+            $knownAreas = [
+                'pendidikan' => 'Prioritas Bidang Pendidikan',
+                'lingkungan' => 'Prioritas Bidang Lingkungan',
+                'umk' => 'Prioritas Bidang Pengembangan UMK',
+                'umkm' => 'Prioritas Bidang Pengembangan UMK',
+            ];
+            $labels = collect($knownAreas)
+                ->filter(fn (string $label, string $keyword): bool => str_contains($normalizedField, $keyword))
+                ->unique()
+                ->values();
+
+            if ($labels->isNotEmpty()) {
+                return $labels->implode(', ');
+            }
+
+            return str_contains($normalizedField, 'prioritas bidang')
+                ? Str::title($priorityField)
+                : 'Prioritas Bidang '.Str::title($priorityField);
+        }
+
+        if (! $program->is_program_prioritas) {
+            return 'Non-Prioritas';
+        }
+
+        $matchingAreas = collect($priorityReportRows)
+            ->filter(fn (array $area): bool => $area['rows']->contains(
+                fn (array $row): bool => $row['program']->id === $program->id,
+            ))
+            ->map(fn (array $area): string => Str::after($area['title'], 'Program '))
+            ->values();
+
+        return $matchingAreas->isNotEmpty()
+            ? $matchingAreas->implode(', ')
+            : 'Prioritas umum';
     }
 
     private function filterSummary(array $reportData): string

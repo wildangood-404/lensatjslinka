@@ -283,6 +283,10 @@
             </div>
             @if($program->exists && ! $isSuperAdmin)
                 <div class="flex flex-wrap items-center gap-2">
+                    <a href="{{ route('admin.programs.download-all', $program) }}" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
+                        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>
+                        Unduh Semua Data
+                    </a>
                     <a href="{{ route('admin.programs.edit', $program) }}" class="inline-flex min-h-10 items-center rounded-lg bg-blue-900 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Edit Program</a>
                     <form method="POST" action="{{ route('admin.programs.destroy', $program) }}" onsubmit="return confirm('Hapus program ini secara permanen? Seluruh rincian realisasi, dokumen, foto, dan riwayat status terkait akan dihapus. Referensi bantuan CSR akan dilepas. Tindakan ini tidak dapat dibatalkan.')">
                         @csrf

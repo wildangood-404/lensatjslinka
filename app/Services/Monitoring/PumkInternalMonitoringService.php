@@ -21,16 +21,21 @@ class PumkInternalMonitoringService
     ) {}
 
     /** @return array<string, mixed> */
-    public function report(?int $requestedYear = null): array
+    public function report(?int $requestedYear = null, ?string $mitraCategory = null): array
     {
         $today = CarbonImmutable::now('Asia/Jakarta')->startOfDay();
         if ($requestedYear !== null && ($requestedYear < self::MIN_REPORT_YEAR || $requestedYear > $today->year)) {
             throw new InvalidArgumentException('Tahun laporan PUMK INKA di luar rentang yang tersedia.');
         }
-        $loans = PumkPinjaman::query()->with([
-            'mitra.sektorUsaha', 'mitra.wilayah', 'mitra.classificationHistory',
-            'classificationHistory', 'saldoAwal', 'angsuran', 'closures',
-        ])->get();
+        $loans = PumkPinjaman::query()
+            ->when($mitraCategory !== null, fn ($query) => $query->whereHas(
+                'mitra',
+                fn ($mitra) => $mitra->where('kategori_binaan', $mitraCategory),
+            ))
+            ->with([
+                'mitra.sektorUsaha', 'mitra.wilayah', 'mitra.classificationHistory',
+                'classificationHistory', 'saldoAwal', 'angsuran', 'closures',
+            ])->get();
         $reports = PumkMonitoringReport::query()->with('positions')->whereDate('as_of_date', '<=', $today->toDateString())->orderBy('as_of_date')->get();
         $evidence = $this->timeline->evidenceDates($loans, $reports, $today);
         $years = collect(range(self::MIN_REPORT_YEAR, $today->year))->reverse()->values();

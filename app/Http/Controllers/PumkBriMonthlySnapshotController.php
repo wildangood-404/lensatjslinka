@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PumkBriMitra;
 use App\Models\PumkBriSnapshotBulanan;
 use App\Services\Pumk\PumkActivityLogger;
+use App\Services\Pumk\PumkBriCollectibility;
 use App\Services\Pumk\PumkBriMonthlySnapshotImportService;
 use App\Services\Excel\ImportTemplateFormatter;
 use Illuminate\Http\RedirectResponse;
@@ -31,7 +32,7 @@ class PumkBriMonthlySnapshotController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'wilayah' => ['nullable', 'string', 'max:255'],
             'sektor' => ['nullable', 'string', 'max:255'],
-            'kolektibilitas' => ['nullable', 'in:lancar,kurang_lancar,diragukan,macet'],
+            'kolektibilitas' => ['nullable', 'in:lancar,kurang_lancar,diragukan,macet,lunas'],
             'bulan' => ['nullable', 'integer', 'between:1,12'],
             'tahun' => ['nullable', 'integer', 'between:1900,2100'],
         ]);
@@ -50,6 +51,19 @@ class PumkBriMonthlySnapshotController extends Controller
         $latestPeriod = $periods->first();
         $selectedYear = (int) ($filters['tahun'] ?? $latestPeriod?->tahun ?? now()->year);
         $selectedMonth = (int) ($filters['bulan'] ?? $latestPeriod?->bulan ?? now()->month);
+        $periodSnapshots = PumkBriSnapshotBulanan::query()
+            ->where('tahun', $selectedYear)
+            ->where('bulan', $selectedMonth)
+            ->get([
+                'mitra_id', 'jumlah_realisasi', 'pinjaman_sumber', 'outstanding', 'saldo_piutang',
+                'kolektibilitas_bumn', 'kolektibilitas_label', 'kolektibilitas_kode', 'tanggal_lunas',
+            ])
+            ->groupBy('mitra_id');
+        $collectibilityByMitra = $periodSnapshots
+            ->map(fn (Collection $snapshots): ?string => PumkBriCollectibility::categoryForSnapshots($snapshots));
+        $matchingMitraIds = array_key_exists('kolektibilitas', $filters)
+            ? $collectibilityByMitra->filter(fn (?string $category): bool => $category === $filters['kolektibilitas'])->keys()->all()
+            : null;
         $snapshotFilter = static function ($query) use ($selectedYear, $selectedMonth, $filters): void {
             $query->where('tahun', $selectedYear)->where('bulan', $selectedMonth)
                 ->when(filled($filters['wilayah'] ?? null), function ($snapshots) use ($filters): void {
@@ -63,21 +77,13 @@ class PumkBriMonthlySnapshotController extends Controller
                     $snapshots->where(fn ($query) => $query
                         ->where('sektor_ekonomi_bumn', $sector)
                         ->orWhere('jenis_usaha', $sector));
-                })
-                ->when(filled($filters['kolektibilitas'] ?? null), function ($snapshots) use ($filters): void {
-                    $code = match ($filters['kolektibilitas']) {
-                        'lancar' => 'L',
-                        'kurang_lancar' => 'KL',
-                        'diragukan' => 'D',
-                        'macet' => 'M',
-                    };
-                    $snapshots->where('kolektibilitas_kode', $code);
                 });
         };
 
         $mitraList = PumkBriMitra::query()
             ->whereHas('snapshots', $snapshotFilter)
             ->with(['snapshots' => $snapshotFilter])
+            ->when($matchingMitraIds !== null, fn ($query) => $query->whereIn('id', $matchingMitraIds))
             ->when(filled($filters['q'] ?? null), function ($query) use ($filters, $snapshotFilter): void {
                 $keyword = trim((string) $filters['q']);
                 $query->where(function ($search) use ($keyword, $snapshotFilter): void {
@@ -107,7 +113,12 @@ class PumkBriMonthlySnapshotController extends Controller
             $mitra->setAttribute('report_unit', $this->uniqueValues($snapshots, 'bri_unit'));
             $mitra->setAttribute('report_region', $this->uniqueLocations($snapshots));
             $mitra->setAttribute('report_sector', $this->uniqueValues($snapshots, 'jenis_usaha', 'sektor_ekonomi_bumn'));
-            $mitra->setAttribute('report_collectibility', $this->uniqueValues($snapshots, 'kolektibilitas_bumn', 'kolektibilitas_label'));
+            $category = $collectibilityByMitra->get($mitra->id);
+            $mitra->setAttribute('report_collectibility_category', $category);
+            $mitra->setAttribute(
+                'report_collectibility',
+                $category === null ? 'Belum dinilai' : PumkBriCollectibility::options()[$category],
+            );
             $mitra->setAttribute('report_outstanding', $total);
         }
 
@@ -132,6 +143,7 @@ class PumkBriMonthlySnapshotController extends Controller
             'mitraList' => $mitraList,
             'periods' => $periods,
             'sectorOptions' => $sectorOptions,
+            'collectibilityOptions' => PumkBriCollectibility::options(),
             'selectedCollectibility' => $filters['kolektibilitas'] ?? '',
             'years' => $years->sortDesc()->values(),
             'months' => self::MONTHS,

@@ -9,8 +9,9 @@ final class ProgramReportTableBuilder
 {
     public function build(array $data): array
     {
-        return [
+        $tables = [
             $this->program($data),
+            $this->detailProgram($data),
             $this->tpb($data),
             $this->year($data),
             $this->month($data),
@@ -21,6 +22,11 @@ final class ProgramReportTableBuilder
             $this->nonPriority($data),
             $this->sroi($data),
         ];
+        if ($data['pillarDetail'] !== null) {
+            $tables[] = $this->pillarDetail($data);
+        }
+
+        return $tables;
     }
 
     public function statusPrograms(Collection $programs, string $title, string $periodLabel, string $filterSummary): array
@@ -58,6 +64,88 @@ final class ProgramReportTableBuilder
         );
     }
 
+    private function detailProgram(array $data): array
+    {
+        $detail = $data['programDetailReport'];
+        $rows = [];
+        $rowTypes = [];
+        $rowSpans = [];
+        $detailNumber = 0;
+        foreach ($detail['groups'] as $group) {
+            $programCount = $group['programs']->count();
+            foreach ($group['programs'] as $programIndex => $program) {
+                $detailNumber++;
+                $rows[] = [
+                    $detailNumber,
+                    $programIndex === 0 ? $group['nama_program_kerja'] : '',
+                    $program['nama_program'],
+                    $program['cid_non_cid'],
+                    $program['pilar'],
+                    $program['tpb'],
+                    (float) $program['rka'],
+                    (float) $program['cash'],
+                    (float) $program['valuation'],
+                    (float) $program['total'],
+                    (float) $program['percentage'] / 100,
+                ];
+                $rowTypes[] = 'data';
+                $rowSpans[] = $programIndex === 0 ? $programCount : 0;
+            }
+            if ($group['programs']->isNotEmpty()) {
+                $rows[] = [
+                    'SUBTOTAL — '.$group['nama_program_kerja'],
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
+                    (float) $group['subtotal']['rka'],
+                    (float) $group['subtotal']['cash'],
+                    (float) $group['subtotal']['valuation'],
+                    (float) $group['subtotal']['total'],
+                    (float) $group['subtotal']['percentage'] / 100,
+                ];
+                $rowTypes[] = 'subtotal';
+                $rowSpans[] = 1;
+            }
+        }
+        $grand = $detail['grand_total'];
+
+        return $this->table(
+            'detail-program',
+            'Report Detail Program',
+            [
+                ['label' => 'No', 'format' => 'integer'],
+                'Nama Program Kerja',
+                'Nama Program',
+                'CID / NON CID',
+                'Pilar',
+                'TPB',
+                ['label' => 'RKA (Rp)', 'format' => 'currency'],
+                ['label' => 'Realisasi (Dana TJSL) (Rp)', 'format' => 'currency'],
+                ['label' => 'Realisasi (Valuasi) (Rp)', 'format' => 'currency'],
+                ['label' => 'Total Realisasi (Rp)', 'format' => 'currency'],
+                ['label' => '% Realisasi', 'format' => 'percentage', 'precision' => 2],
+            ],
+            $rows,
+            'GRAND TOTAL',
+            6,
+            [
+                (float) $grand['rka'],
+                (float) $grand['cash'],
+                (float) $grand['valuation'],
+                (float) $grand['total'],
+                (float) $grand['percentage'] / 100,
+            ],
+            'Tidak ada data detail program pada periode dan filter yang dipilih.',
+            'Report Detail Program',
+            $data['periodLabel'],
+            $data['filterSummary'],
+            $rowTypes,
+            $rowSpans,
+        );
+    }
+
     private function program(array $data): array
     {
         $rows = $data['programKerjaReportRows']->values()->map(function (array $row, int $index): array {
@@ -67,6 +155,7 @@ final class ProgramReportTableBuilder
 
             return [
                 $index + 1,
+                $row['program_date'],
                 $programKerja->nama_program_kerja,
                 $programKerja->jenis_program ?: '—',
                 $programKerja->pilar ?: '—',
@@ -85,6 +174,7 @@ final class ProgramReportTableBuilder
             'Report Program TJSL',
             [
                 ['label' => 'No', 'format' => 'integer'],
+                'Tanggal Program',
                 'Nama Program Kerja',
                 'CID / NON CID',
                 'Pilar',
@@ -97,7 +187,7 @@ final class ProgramReportTableBuilder
             ],
             $rows,
             'TOTAL ('.number_format((int) $summary['program_count'], 0, ',', '.').' program kerja)',
-            5,
+            6,
             [
                 (float) $summary['planned_budget'],
                 (float) $summary['cash_total'],
@@ -109,6 +199,61 @@ final class ProgramReportTableBuilder
             ],
             'Tidak ada program pada periode dan filter yang dipilih.',
             'Report Program TJSL',
+            $data['periodLabel'],
+            $data['filterSummary'],
+        );
+    }
+
+    private function pillarDetail(array $data): array
+    {
+        $rows = $data['pillarDetailRows']->values()->map(function (array $row, int $index): array {
+            $program = $row['program'];
+            $tpbNames = $row['tpb_allocations']
+                ->map(fn ($allocation) => $allocation->tpb?->nomor_tpb)
+                ->filter()
+                ->unique()
+                ->implode(', ');
+
+            return [
+                $index + 1,
+                $row['date'],
+                $program->programKerjaRka?->nama_program_kerja ?: '-',
+                $program->nama_program,
+                $tpbNames ?: '—',
+                $row['priority_label'],
+                $row['status_label'],
+                (float) $row['cash_amount'],
+                (float) $row['valuation_amount'],
+                (float) $row['total_realization'],
+            ];
+        })->all();
+        $summary = $data['pillarDetailSummary'];
+
+        return $this->table(
+            'pillar-detail',
+            'Report Pilar · '.$data['pillarDetail']->name,
+            [
+                ['label' => 'No', 'format' => 'integer'],
+                'Tanggal Program',
+                'Nama Program Kerja',
+                'Nama Program',
+                'TPB',
+                'Prioritas',
+                'Status',
+                ['label' => 'Realisasi (Dana TJSL) (Rp)', 'format' => 'currency'],
+                ['label' => 'Realisasi (Valuasi) (Rp)', 'format' => 'currency'],
+                ['label' => 'Total Realisasi (Rp)', 'format' => 'currency'],
+            ],
+            $rows,
+            'TOTAL',
+            7,
+            [
+                (float) $summary['cash_total'],
+                (float) $summary['valuation_total'],
+                (float) $summary['total_realization'],
+            ],
+            'Tidak ada program pada pilar dan filter yang dipilih.',
+            'Pilar - '.$data['pillarDetail']->name,
             $data['periodLabel'],
             $data['filterSummary'],
         );
@@ -456,6 +601,8 @@ final class ProgramReportTableBuilder
         string $sheetName,
         string $periodLabel,
         string $filterSummary,
+        array $rowTypes = [],
+        array $rowSpans = [],
     ): array {
         $columns = array_map(fn ($column): array => is_array($column)
             ? $column + ['format' => 'text']
@@ -473,6 +620,8 @@ final class ProgramReportTableBuilder
             'emptyMessage' => $emptyMessage,
             'periodLabel' => $periodLabel,
             'filterSummary' => $filterSummary,
+            'rowTypes' => $rowTypes,
+            'rowSpans' => $rowSpans,
         ];
     }
 }

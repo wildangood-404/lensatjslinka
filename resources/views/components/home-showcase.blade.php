@@ -1,10 +1,13 @@
 <section
     id="home-showcase"
     class="home-showcase mx-auto w-full max-w-7xl px-4 pb-14 pt-8 sm:px-6 lg:px-8"
+    data-initial-mode="{{ ($chartsOnly ?? false) ? 'charts' : 'news' }}"
     x-data="homeShowcase($el)"
-    @keydown.escape.window="closeNews()"
+    @keydown.escape.window="closeAnnualDetail(); closeNews()"
 >
     @php($showCharts = $showCharts ?? true)
+    @php($chartsOnly = $chartsOnly ?? false)
+    @php($showcaseData = $chartsOnly ? array_merge($homeShowcase, ['news' => []]) : $homeShowcase)
     <style>
         [x-cloak]{display:none!important}
         .home-showcase{font-family:Poppins,sans-serif}
@@ -17,7 +20,7 @@
             .home-showcase{width:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important;font-size:8pt!important}
             .home-showcase [x-show="mode === 'news'"]{display:none!important}
             .home-showcase [x-show="mode === 'charts'"]{display:block!important}
-            .home-mode-switch,.home-chart-filter-form,.home-chart-navigation,.home-chart-navigation button,.home-chart-print-button,.home-showcase [x-show="selectedNews"]{display:none!important}
+            .home-mode-switch,.home-chart-filter-form,.home-chart-navigation,.home-chart-navigation button,.home-chart-print-button,.home-showcase [x-show="selectedNews"],.home-showcase [x-show="selectedAnnualDetail"]{display:none!important}
             .home-print-title{display:block!important;margin:0 0 3mm;border-bottom:1px solid #cbd5e1;padding-bottom:1.5mm}
             .home-print-title h1{overflow:hidden;margin:0;color:#0f172a;font-size:12pt;font-weight:800;line-height:1.2;text-overflow:ellipsis;white-space:nowrap}
             .home-print-title p{overflow:hidden;margin:1mm 0 0;color:#475569;font-size:7pt;line-height:1.25;text-overflow:ellipsis;white-space:nowrap}
@@ -45,9 +48,9 @@
             .home-program-chart-card th:nth-child(5),.home-program-chart-card td:nth-child(5){width:40%}
         }
     </style>
-    <script type="application/json" data-home-showcase-data>{!! json_encode($homeShowcase, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
+    <script type="application/json" data-home-showcase-data>{!! json_encode($showcaseData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
 
-    @if ($showCharts)
+    @if ($showCharts && ! $chartsOnly)
         <div class="home-mode-switch mb-7 inline-flex max-w-full items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-100 p-1.5 shadow-sm" role="tablist" aria-label="Pilih tampilan Home">
             <button type="button" role="tab" @click="setMode('news')" :aria-selected="mode === 'news'" :class="mode === 'news' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'" class="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold transition sm:px-4">
                 <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4.75h14A1.25 1.25 0 0 1 20.25 6v14H5A1.25 1.25 0 0 1 3.75 18.75V6A1.25 1.25 0 0 1 5 4.75ZM7 8h10M7 11h10M7 14h6"/></svg>
@@ -60,6 +63,47 @@
         </div>
     @endif
 
+    <div x-show="selectedAnnualDetail" x-cloak x-transition.opacity class="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/70 p-4 sm:p-8" @click.self="closeAnnualDetail()" role="presentation">
+        <article x-show="selectedAnnualDetail" x-transition class="my-auto w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl sm:p-8" role="dialog" aria-modal="true" aria-labelledby="home-annual-detail-title">
+            <div class="mb-6 flex items-start justify-between gap-4">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wide text-blue-700">Rincian Tahun</p>
+                    <h2 id="home-annual-detail-title" class="mt-1 text-xl font-bold text-slate-950" x-text="annualDetailTitle()"></h2>
+                </div>
+                <button type="button" @click="closeAnnualDetail()" aria-label="Tutup rincian tahunan" class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-slate-100 text-2xl leading-none text-slate-600 hover:bg-slate-200">×</button>
+            </div>
+
+            <div x-show="selectedAnnualDetail?.type === 'program'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">RKA</p><strong class="mt-1 block whitespace-nowrap text-right text-lg font-bold tabular-nums text-slate-900" x-text="rupiah(selectedAnnualDetail?.point.rka)"></strong></div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Jumlah Program Kerja RKA</p><strong class="mt-1 block text-lg font-bold tabular-nums text-slate-900" x-text="number(selectedAnnualDetail?.point.program_kerja_count)"></strong></div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Realisasi (Dana TJSL)</p><strong class="mt-1 block whitespace-nowrap text-right text-lg font-bold tabular-nums text-slate-900" x-text="rupiah(selectedAnnualDetail?.point.cash_real)"></strong></div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Realisasi (Valuasi)</p><strong class="mt-1 block whitespace-nowrap text-right text-lg font-bold tabular-nums text-slate-900" x-text="rupiah(selectedAnnualDetail?.point.valuation)"></strong></div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Total Realisasi</p><strong class="mt-1 block whitespace-nowrap text-right text-lg font-bold tabular-nums text-slate-900" x-text="rupiah(selectedAnnualDetail?.point.realization)"></strong></div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Persentase Capaian</p><strong class="mt-1 block text-lg font-bold tabular-nums text-slate-900" x-text="percentage(selectedAnnualDetail?.point.percentage)"></strong></div>
+            </div>
+
+            <div x-show="selectedAnnualDetail?.type === 'regular'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Outstanding</p><strong class="mt-1 block whitespace-nowrap text-right text-lg font-bold tabular-nums text-slate-900" x-text="rupiah(selectedAnnualDetail?.point.outstanding)"></strong></div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Jumlah Mitra</p><strong class="mt-1 block text-lg font-bold tabular-nums text-slate-900" x-text="number(selectedAnnualDetail?.point.mitra_count)"></strong></div>
+                <p class="text-xs text-slate-500 sm:col-span-2">Ringkasan posisi UMKM Binaan reguler untuk tahun yang dipilih.</p>
+            </div>
+
+            <div x-show="selectedAnnualDetail?.type === 'bri'" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Total Dana Ditransfer</p><strong class="mt-1 block whitespace-nowrap text-right text-lg font-bold tabular-nums text-slate-900" x-text="rupiah(selectedAnnualDetail?.point.total_dana_ditransfer)"></strong></div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><p class="text-xs font-medium text-slate-500">Penyaluran</p><strong class="mt-1 block whitespace-nowrap text-right text-lg font-bold tabular-nums text-slate-900" x-text="rupiah(selectedAnnualDetail?.point.penyaluran)"></strong></div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2"><p class="text-xs font-medium text-slate-500">Sisa Dana Akhir Tahun</p><strong class="mt-1 block whitespace-nowrap text-right text-lg font-bold tabular-nums text-slate-900" x-text="rupiah(selectedAnnualDetail?.point.sisa_dana_akhir)"></strong></div>
+            </div>
+
+            <div class="mt-6 flex flex-wrap justify-end gap-3">
+                <a x-show="selectedAnnualDetail?.type === 'program' && selectedAnnualDetail?.point.target?.url" :href="selectedAnnualDetail?.point.target?.url" class="inline-flex min-h-10 items-center rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800">Buka Report Program</a>
+                <a x-show="selectedAnnualDetail?.type === 'regular' && data.regularReportUrl" :href="annualOutstandingUrl()" class="inline-flex min-h-10 items-center rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800">Buka Report Outstanding</a>
+                <a x-show="selectedAnnualDetail?.type === 'bri' && data.briReportUrl" :href="annualOutstandingUrl()" class="inline-flex min-h-10 items-center rounded-xl bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800">Buka Report Outstanding</a>
+                <button type="button" @click="closeAnnualDetail()" class="inline-flex min-h-10 items-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Tutup</button>
+            </div>
+        </article>
+    </div>
+
+    @unless ($chartsOnly)
     <div x-show="mode === 'news'" x-transition.opacity>
         <div class="overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-xl shadow-slate-900/5" @mouseenter="pauseNews = true" @mouseleave="pauseNews = false">
             <template x-if="news.length">
@@ -123,48 +167,52 @@
             <div x-show="!news.length" class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-sm text-slate-500 md:col-span-2 lg:col-span-3">Berita terbaru akan segera hadir.</div>
         </div>
     </div>
+    @endunless
 
     @if ($showCharts)
     <div x-show="mode === 'charts'" x-transition.opacity>
+        @if ($chartsOnly)
+            <h1 class="mb-5 text-2xl font-bold text-slate-950">Grafik &amp; Capaian</h1>
+        @endif
         <header class="home-print-title hidden print:block" aria-label="Judul laporan cetak">
             <h1 x-text="printTitle"></h1>
             <p x-text="printFilterSummary"></p>
         </header>
         @if(request()->routeIs('admin.home'))
-            <form method="GET" action="{{ route('admin.home') }}" class="home-chart-filter-form mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                <label class="text-sm font-semibold text-slate-700">Tahun
-                    <select name="tahun" class="mt-1 block h-10 min-w-[10rem] w-full rounded-lg border border-slate-300 px-3">
+            <form method="GET" action="{{ route('admin.home') }}" class="home-chart-filter-form mb-5 grid items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.15fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto]">
+                <label class="min-w-0 text-sm font-semibold text-slate-700">Tahun
+                    <select name="tahun" class="mt-1 block h-10 min-w-0 w-full rounded-lg border border-slate-300 px-3">
                         @foreach($homeShowcase['programYears']->push((int) $homeShowcase['dashboardFilters']['tahun'])->unique()->sortDesc() as $year)
                             <option value="{{ $year }}" @selected((int) $homeShowcase['dashboardFilters']['tahun'] === (int) $year)>{{ $year }}</option>
                         @endforeach
                     </select>
                 </label>
-                <label class="text-sm font-semibold text-slate-700">Periode Bulan
-                    <select name="bulan" class="mt-1 block h-10 min-w-[10rem] w-full rounded-lg border border-slate-300 px-3">
+                <label class="min-w-0 text-sm font-semibold text-slate-700">Periode Bulan
+                    <select name="bulan" class="mt-1 block h-10 min-w-0 w-full rounded-lg border border-slate-300 px-3">
                         <option value="">Semua bulan</option>
                         @foreach($homeShowcase['programMonths'] as $month => $label)
                             <option value="{{ $month }}" @selected((string) $homeShowcase['dashboardFilters']['bulan'] === (string) $month)>{{ $label }}</option>
                         @endforeach
                     </select>
                 </label>
-                <label class="text-sm font-semibold text-slate-700">TPB
-                    <select name="tpb_dashboard_id" class="mt-1 block h-10 min-w-[10rem] w-full rounded-lg border border-slate-300 px-3">
+                <label class="min-w-0 text-sm font-semibold text-slate-700">TPB
+                    <select name="tpb_dashboard_id" class="mt-1 block h-10 min-w-0 w-full rounded-lg border border-slate-300 px-3">
                         <option value="">Semua TPB</option>
                         @foreach($homeShowcase['tpbOptions'] as $tpb)
                             <option value="{{ $tpb->id }}" @selected((string) $homeShowcase['dashboardFilters']['tpb_dashboard_id'] === (string) $tpb->id)>{{ filled($tpb->nomor_tpb) ? $tpb->nomor_tpb : 'TPB '.$tpb->id }}@if(filled($tpb->nama_tpb)) — {{ $tpb->nama_tpb }}@endif</option>
                         @endforeach
                     </select>
                 </label>
-                <label class="text-sm font-semibold text-slate-700">Program Prioritas
-                    <select name="is_program_prioritas" class="mt-1 block h-10 min-w-[10rem] w-full rounded-lg border border-slate-300 px-3">
+                <label class="min-w-0 text-sm font-semibold text-slate-700">Program Prioritas
+                    <select name="is_program_prioritas" class="mt-1 block h-10 min-w-0 w-full rounded-lg border border-slate-300 px-3">
                         <option value="">Semua</option>
                         <option value="1" @selected((string) $homeShowcase['dashboardFilters']['is_program_prioritas'] === '1')>Prioritas</option>
                         <option value="0" @selected((string) $homeShowcase['dashboardFilters']['is_program_prioritas'] === '0')>Non-Prioritas</option>
                     </select>
                 </label>
-                <div class="flex items-end gap-2 self-end">
-                    <button class="inline-flex h-10 flex-1 items-center justify-center whitespace-nowrap rounded-lg bg-blue-700 px-4 text-sm font-bold text-white hover:bg-blue-800">Terapkan Filter</button>
-                    <a href="{{ route('admin.home') }}" class="inline-flex h-10 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Reset</a>
+                <div class="flex shrink-0 items-end justify-end gap-2 sm:col-span-2 lg:col-span-1">
+                    <button class="inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-blue-700 px-4 text-sm font-bold text-white hover:bg-blue-800">Terapkan Filter</button>
+                    <a href="{{ route('admin.home') }}" class="inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">Reset</a>
                 </div>
             </form>
         @endif
@@ -183,13 +231,28 @@
 
         <template x-if="chartIndex === 0">
             <section class="home-program-dashboard space-y-5">
-                <div class="home-program-kpis grid grid-cols-1 items-stretch gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-700 to-indigo-800 p-5 text-white shadow-sm"><p class="text-sm font-medium text-blue-100">Total Program TJSL</p><strong class="mt-3 block break-words text-3xl font-bold tabular-nums" x-text="number(programs.total)"></strong><p class="pt-1 text-xs text-blue-100">Program sesuai filter periode</p></article>
-                    <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-amber-200 bg-amber-50 p-5 shadow-sm"><p class="text-sm font-medium text-amber-900">Program Prioritas</p><strong class="mt-3 break-words text-2xl font-bold tabular-nums text-amber-950"><span x-text="number(programs.summary.priority_total)"></span> <span class="text-base font-semibold">program</span></strong><p class="pt-1 text-xs text-amber-900"><span x-text="programs.summary.priority_percent"></span>% capaian · <span x-text="number(programs.summary.priority_completed)"></span> selesai</p></article>
-                    <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Pagu RKA TPB</p><strong class="mt-3 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.rka_budget)"></strong><p class="pt-1 text-xs text-slate-600" x-text="periodLabel()"></p></article>
-                    <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Realisasi RKA TPB</p><strong class="mt-3 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.rka_realized)"></strong><p class="pt-1 text-xs text-slate-600">Sisa pagu <span class="break-all font-bold tabular-nums text-slate-900" x-text="rupiah(programs.summary.remaining_budget)"></span></p></article>
-                    <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Total Anggaran Rencana</p><strong class="mt-3 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.planned_budget)"></strong><p class="pt-1 text-xs text-slate-600">Rencana program pada hasil filter</p></article>
-                    <article class="flex h-full min-h-[132px] min-w-0 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">Total Realisasi Anggaran</p><strong class="mt-2 break-all text-xl font-bold tabular-nums text-slate-950" x-text="rupiah(programs.summary.total_realization)"></strong><div class="space-y-0.5 pt-1 text-[11px] leading-5 text-slate-600"><p>Realisasi (Dana TJSL) <span class="break-all tabular-nums" x-text="rupiah(programs.summary.cash_real)"></span></p><p>Realisasi (Valuasi) <span class="break-all tabular-nums" x-text="rupiah(programs.summary.valuation_total)"></span></p></div></article>
+                <div class="home-program-kpis grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <article class="flex min-h-[150px] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <p class="text-sm font-medium text-slate-500">RKA</p>
+                        <strong class="mt-2 block break-all text-2xl font-bold tabular-nums text-slate-950 sm:text-3xl" x-text="rupiah(programs.report_summary.rka_budget)"></strong>
+                        <p class="mt-2 text-sm text-slate-600" x-text="periodLabel()"></p>
+                        <p class="mt-1 text-sm text-slate-600"><strong class="font-semibold tabular-nums text-slate-900" x-text="number(programs.report_summary.program_count)"></strong> program kerja RKA</p>
+                    </article>
+                    <article class="flex min-h-[150px] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <p class="text-sm font-medium text-slate-500">Total Realisasi Program</p>
+                        <strong class="mt-2 block break-all text-2xl font-bold tabular-nums text-slate-950 sm:text-3xl" x-text="rupiah(programs.report_summary.actual_realization_total)"></strong>
+                        <div class="mt-3 grid grid-cols-1 gap-x-5 gap-y-1 text-xs leading-5 text-slate-600 sm:grid-cols-2 sm:text-sm">
+                            <p class="flex flex-wrap justify-between gap-x-2">Realisasi (Dana TJSL) <strong class="break-all font-semibold tabular-nums text-slate-900" x-text="rupiah(programs.report_summary.cash_total)"></strong></p>
+                            <p class="flex flex-wrap justify-between gap-x-2">Realisasi (Valuasi) <strong class="break-all font-semibold tabular-nums text-slate-900" x-text="rupiah(programs.report_summary.valuation_total)"></strong></p>
+                        </div>
+                        <p class="mt-auto pt-3 text-sm text-slate-600">
+                            Program terlaksana
+                            <strong class="font-semibold tabular-nums text-slate-900" x-text="number(programs.report_summary.performed_program_count)"></strong>
+                            dari
+                            <strong class="font-semibold tabular-nums text-slate-900" x-text="number(programs.report_summary.program_count)"></strong>
+                            program kerja RKA
+                        </p>
+                    </article>
                 </div>
                 <div class="home-program-pillar-cards grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <template x-for="pillar in programs.pillars" :key="pillar.label">
@@ -235,8 +298,9 @@
                 <div class="home-program-charts grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
                     <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Distribusi Program per Pilar</h2><p class="mt-1 text-sm text-slate-500">Jumlah program pada tiap pilar</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-pillars" role="img" aria-label="Grafik distribusi program per pilar"></canvas></div></article>
                     <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Komposisi Realisasi per Pilar</h2><p class="mt-1 text-sm text-slate-500">Realisasi (Dana TJSL) dan Realisasi (Valuasi)</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-pillar-budget" role="img" aria-label="Grafik komposisi realisasi anggaran per pilar"></canvas></div></article>
-                    <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Realisasi Anggaran per Bulan</h2><p class="mt-1 text-sm text-slate-500">Tren dalam tahun terpilih · Total realisasi program</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-monthly-realization" role="img" aria-label="Grafik realisasi anggaran per bulan"></canvas></div></article>
-                    <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Rencana dan Realisasi per TPB</h2><p class="mt-1 text-sm text-slate-500">Pagu alokasi program pada hasil filter</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-tpb-budget" role="img" aria-label="Grafik rencana dan realisasi anggaran per TPB"></canvas></div></article>
+                    <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"><h2 class="text-lg font-bold text-slate-900">Realisasi Anggaran per Bulan</h2><p class="mt-1 text-sm text-slate-500">Tren dalam tahun terpilih · Total realisasi program</p><div class="home-program-chart relative mt-4 h-[360px] min-h-[360px] w-full"><canvas data-home-chart="program-monthly-realization" role="img" aria-label="Grafik realisasi anggaran per bulan"></canvas></div></article>
+                    <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"><h2 class="text-lg font-bold text-slate-900">Progres Program TJSL per Tahun</h2><p class="mt-1 text-sm text-slate-500">RKA dan realisasi dalam Rupiah, persentase capaian, serta jumlah Program Kerja RKA pada tooltip</p><div class="home-program-chart relative mt-4 h-72 min-h-[18rem] w-full tabular-nums"><canvas data-home-chart="program-yearly-progress" role="img" aria-label="Grafik RKA, realisasi, dan persentase Program TJSL per tahun"></canvas></div></article>
+                    <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"><h2 class="text-lg font-bold text-slate-900">Rencana dan Realisasi per TPB</h2><p class="mt-1 text-sm text-slate-500">Pagu alokasi program pada hasil filter</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-tpb-budget" role="img" aria-label="Grafik rencana dan realisasi anggaran per TPB"></canvas></div></article>
                     <article class="home-program-chart-card flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"><h2 class="text-lg font-bold text-slate-900">Status Program</h2><p class="mt-1 text-sm text-slate-500">Status pelaksanaan program</p><div class="home-program-chart relative mt-4 h-64 min-h-[16rem] w-full"><canvas data-home-chart="program-status" role="img" aria-label="Grafik status program"></canvas></div></article>
                 </div>
                 <article class="home-program-chart-card min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -321,6 +385,7 @@
                     </nav>
                 @endif
                 <div class="home-dashboard-chart-grid grid items-stretch gap-5 lg:auto-rows-fr lg:grid-cols-2">
+                    <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"><h2 class="text-lg font-bold text-slate-900">Progres Outstanding UMKM Binaan per Tahun</h2><p class="mt-1 text-sm text-slate-500">Outstanding dalam Rupiah dan jumlah mitra pada sumbu terpisah</p><div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full tabular-nums"><canvas data-home-chart="regular-yearly-progress" role="img" aria-label="Grafik outstanding dan jumlah mitra UMKM Binaan per tahun"></canvas></div></article>
                     <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Mitra berdasarkan Wilayah</h2><p class="mt-1 text-sm text-slate-500">Enam wilayah dengan jumlah mitra terbanyak</p><div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full"><canvas data-home-chart="regular-regions" role="img" aria-label="Grafik UMKM berdasarkan wilayah"></canvas></div></article>
                     <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Mitra berdasarkan Sektor Usaha</h2><p class="mt-1 text-sm text-slate-500">Enam sektor dengan jumlah mitra terbanyak</p><div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full"><canvas data-home-chart="regular-sectors" role="img" aria-label="Grafik UMKM berdasarkan sektor usaha"></canvas></div></article>
                     <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"><h2 class="text-lg font-bold text-slate-900">Kualitas Piutang UMKM Binaan</h2><p class="mt-1 text-sm text-slate-500">Pinjaman aktif menurut kolektibilitas</p><div class="home-dashboard-chart relative mx-auto mt-4 h-72 min-h-[18rem] w-full max-w-xl"><canvas data-home-chart="regular-quality" role="img" aria-label="Grafik kualitas piutang UMKM Binaan"></canvas></div></article>
@@ -342,14 +407,42 @@
                     </nav>
                 @endif
                 <div class="home-dashboard-chart-grid grid items-stretch gap-5 lg:auto-rows-fr lg:grid-cols-2">
+                    <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-2"><h2 class="text-lg font-bold text-slate-900">Perhitungan Dana Tahunan PUMK BRI</h2><p class="mt-1 text-sm text-slate-500">Dana ditransfer, penyaluran, dan sisa dana akhir tahun dalam Rupiah</p><div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full tabular-nums"><canvas data-home-chart="bri-annual-fund-progress" role="img" aria-label="Grafik dana ditransfer, penyaluran, dan sisa dana tahunan PUMK BRI"></canvas></div></article>
                     <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">RKA vs Realisasi per Periode Tahun</h2><p class="mt-1 text-sm text-slate-500">Perbandingan anggaran dan penyaluran PUMK BRI</p><div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full"><canvas data-home-chart="bri-periods" role="img" aria-label="Grafik RKA dan realisasi PUMK BRI per periode"></canvas></div></article>
-                    <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"><h2 class="text-lg font-bold text-slate-900">Kualitas Piutang Via BRI</h2><p class="mt-1 text-sm text-slate-500">Pinjaman aktif menurut kolektibilitas</p><div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full"><canvas data-home-chart="bri-quality" role="img" aria-label="Grafik kualitas piutang UMKM Binaan Via BRI"></canvas></div></article>
+                    <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                        <h2 class="text-lg font-bold text-slate-900">Kualitas Piutang Via BRI</h2>
+                        <p class="mt-1 text-sm text-slate-500">Pinjaman aktif menurut kolektibilitas</p>
+                        @if(!empty($homeShowcase['bri']['quality']))
+                            <div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full"><canvas data-home-chart="bri-quality" role="img" aria-label="Grafik kualitas piutang UMKM Binaan Via BRI"></canvas></div>
+                        @else
+                            <div class="home-dashboard-chart relative mt-4 grid h-72 min-h-[18rem] w-full place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-sm text-slate-500" role="status">Belum ada data kolektibilitas pada snapshot BRI.</div>
+                        @endif
+                    </article>
+                    <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                        <h2 class="text-lg font-bold text-slate-900">Mitra Berdasarkan Wilayah</h2>
+                        <p class="mt-1 text-sm text-slate-500">Jumlah mitra UMKM binaan Via BRI berdasarkan wilayah</p>
+                        @if(!empty($homeShowcase['bri']['regions']))
+                            <div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full"><canvas data-home-chart="bri-regions" role="img" aria-label="Grafik mitra UMKM binaan Via BRI berdasarkan wilayah"></canvas></div>
+                        @else
+                            <div class="home-dashboard-chart relative mt-4 grid h-72 min-h-[18rem] w-full place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-sm text-slate-500" role="status">Belum ada data wilayah mitra BRI.</div>
+                        @endif
+                    </article>
+                    <article class="flex h-full min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                        <h2 class="text-lg font-bold text-slate-900">Mitra Berdasarkan Sektor Usaha</h2>
+                        <p class="mt-1 text-sm text-slate-500">Jumlah mitra UMKM binaan Via BRI berdasarkan sektor usaha</p>
+                        @if(!empty($homeShowcase['bri']['sectors']))
+                            <div class="home-dashboard-chart relative mt-4 h-72 min-h-[18rem] w-full"><canvas data-home-chart="bri-sectors" role="img" aria-label="Grafik mitra UMKM binaan Via BRI berdasarkan sektor usaha"></canvas></div>
+                        @else
+                            <div class="home-dashboard-chart relative mt-4 grid h-72 min-h-[18rem] w-full place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-sm text-slate-500" role="status">Belum ada data sektor usaha mitra BRI.</div>
+                        @endif
+                    </article>
                 </div>
             </section>
         </template>
     </div>
     @endif
 
+    @unless ($chartsOnly)
     <div x-show="selectedNews" x-transition.opacity class="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/70 p-4 sm:p-8" @click.self="closeNews()" role="presentation">
         <article x-show="selectedNews" x-transition class="my-auto w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="home-news-title">
             <div class="relative h-56 bg-slate-200 sm:h-80">
@@ -367,4 +460,5 @@
             </div>
         </article>
     </div>
+    @endunless
 </section>

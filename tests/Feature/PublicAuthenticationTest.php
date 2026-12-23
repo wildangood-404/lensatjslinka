@@ -44,7 +44,7 @@ class PublicAuthenticationTest extends TestCase
             ->assertSee('Username atau password tidak sesuai.');
     }
 
-    public function test_one_login_opens_admin_dashboard_and_monitoring_with_the_same_account(): void
+    public function test_one_login_opens_admin_dashboard_and_legacy_monitoring_path_redirects(): void
     {
         $admin = User::factory()->create([
             'username' => 'TJSLINKA',
@@ -60,14 +60,8 @@ class PublicAuthenticationTest extends TestCase
         ])->assertRedirect(route('admin.home'));
         $this->assertAuthenticatedAs($admin, 'web');
         $this->assertAuthenticatedAs($admin, 'admin');
-        $this->get(route('monitoring.tjsl'))
-            ->assertOk()
-            ->assertSeeInOrder([
-                'id="monitoring-desktop-menu"',
-                'Realisasi Anggaran Program TJSL',
-                'Frequently Asked Questions (FAQ)',
-            ], false)
-            ->assertDontSee('videos/waterfall-bg.mp4');
+        $this->get('/monitoring/tjsl')->assertNotFound();
+        $this->get(route('monitoring.dashboard'))->assertRedirect(route('home'));
         $this->get(route('admin.home'))->assertOk();
         $this->get(route('home'))->assertOk()->assertSee('id="home-showcase"', false);
     }

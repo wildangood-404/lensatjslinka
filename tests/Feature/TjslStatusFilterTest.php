@@ -41,7 +41,8 @@ class TjslStatusFilterTest extends TestCase
             ->assertSee('title="Program TJSL"', false)
             ->assertSee('title="UMKM Binaan"', false)
             ->assertSee('title="UMKM Binaan Via BRI"', false)
-            ->assertSee('title="Teras TJSL"', false)
+            ->assertDontSee('Teras TJSL')
+            ->assertDontSee('id="teras-menu"', false)
             ->assertSee("if(adminShell&&adminShell.classList.contains('sidebar-collapsed'))", false);
 
         $this->actingAs($this->superAdmin, 'superadmin')
@@ -145,11 +146,39 @@ class TjslStatusFilterTest extends TestCase
         $rkaRoute = route('admin.tpb-rka.index');
         $this->get($rkaRoute)
             ->assertOk()
-            ->assertSee('Program Kerja &amp; RKA')
+            ->assertSee('Program Kerja &amp; RKA', false)
             ->assertSee(
                 'href="'.$rkaRoute.'" class="sidebar-submenu-link flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors hover:bg-slate-50 is-active"',
                 false
             );
+    }
+
+    public function test_program_tjsl_sidebar_orders_rka_before_historical_program_input(): void
+    {
+        $response = $this->actingAs($this->admin, 'admin')
+            ->get(route('admin.tpb-rka.index'))
+            ->assertOk();
+
+        $this->assertSame(1, preg_match('/<div id="program-menu"[^>]*>(.*?)<\/div>/s', $response->getContent(), $menu));
+        preg_match_all('/<a href="([^"]+)"[^>]*>(.*?)<\/a>/s', $menu[1], $links);
+
+        $this->assertSame([
+            route('admin.programs.index'),
+            route('admin.programs.create'),
+            route('admin.report-program'),
+            route('admin.tpb-rka.index'),
+            route('admin.programs.import-lampau'),
+        ], $links[1]);
+        $this->assertSame([
+            'Status Program',
+            'Buat Program Baru',
+            'Report Program',
+            'Program Kerja & RKA',
+            'Input Program Lampau',
+        ], array_map(
+            static fn (string $content): string => trim(html_entity_decode(strip_tags($content))),
+            $links[2],
+        ));
     }
 
     public function test_program_cards_use_pillar_colors_partner_names_and_role_specific_detail_links(): void

@@ -17,6 +17,7 @@ class AdminDashboardController extends Controller
             'is_program_prioritas' => ['nullable', Rule::in(['0', '1'])],
         ]);
         $filters['tahun'] = (int) ($filters['tahun'] ?? now()->year);
+        $filters['bri_latest_snapshot'] = ! $request->filled('tahun') && ! $request->filled('bulan');
 
         return view('admin.dashboard', ['dashboardFilters' => $filters]);
     }

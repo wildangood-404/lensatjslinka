@@ -19,6 +19,67 @@ class PumkOutstandingReportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_centralized_section_export_supports_all_report_sections(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        foreach (['all', 'reschedule', 'wilayah', 'sektor', 'mitra-reschedule'] as $section) {
+            $this->get(route('pumk-admin.umkm-binaan.report-outstanding.export', [
+                'section' => $section,
+                'format' => 'print',
+            ]))->assertOk()
+                ->assertSee('Tanggal cetak:')
+                ->assertSee('Total');
+        }
+    }
+
+    public function test_bri_quality_category_export_uses_active_period(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $mitra = $this->briSnapshot(
+            'Mitra BRI Lancar Export',
+            'BRI Unit Madiun',
+            'Perdagangan',
+            'Lancar',
+            100,
+            50,
+            10,
+            2026,
+        );
+
+        $this->get(route('pumk-admin.umkm-binaan-bri.report-outstanding.quality-export', [
+            'kategori' => 'lancar',
+            'format' => 'print',
+            'bulan' => 10,
+            'tahun' => 2026,
+        ]))->assertOk()
+            ->assertSee('Daftar Mitra UMKM Binaan Via BRI - Lancar')
+            ->assertSee('Periode laporan:')
+            ->assertSee('Oktober 2026')
+            ->assertSee('Mitra BRI Lancar Export')
+            ->assertSee('Nama UMKM / Mitra');
+    }
+
+    public function test_quality_category_export_routes_match_the_report_category_data(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $wilayah = PumkWilayah::create(['nama' => 'Wilayah Barat', 'slug' => 'wilayah-barat']);
+        $sektor = PumkSektorUsaha::create(['nama' => 'Perdagangan', 'slug' => 'perdagangan']);
+        $mitra = $this->mitra('Mitra Lancar Export', $wilayah, $sektor);
+        $this->loan($mitra, 0);
+
+        $this->get(route('pumk-admin.umkm-binaan.report-outstanding.quality-export', [
+            'kategori' => 'lancar',
+            'format' => 'print',
+        ]))->assertOk()
+            ->assertSee('Daftar Mitra UMKM Binaan - Lancar')
+            ->assertSee('Jumlah Mitra')
+            ->assertSee('Mitra Lancar Export')
+            ->assertSee('Nama UMKM / Mitra');
+    }
+
     public function test_report_groups_current_balances_and_counts_distinct_mitra(): void
     {
         $this->actingAs($this->pumkAdmin(), 'admin');
@@ -45,40 +106,195 @@ class PumkOutstandingReportTest extends TestCase
             ->assertSee('Rekapitulasi Outstanding Berdasarkan Wilayah')
             ->assertSee('Rekapitulasi Outstanding Berdasarkan Sektor Usaha')
             ->assertSee('Rekapitulasi Kualitas Piutang')
+            ->assertSee('Jumlah UMKM Binaan Aktif')
+            ->assertSee('Jumlah UMKM Binaan Lunas')
+            ->assertSee('outstanding-active-group', false)
+            ->assertSee('outstanding-lunas-group', false)
+            ->assertSee('region-subheader-active', false)
+            ->assertSee('region-subheader-problem', false)
+            ->assertSee('region-subheader-lunas', false)
+            ->assertSeeInOrder([
+                'Rekapitulasi Kualitas Piutang',
+                'Rekapitulasi Reschedule UMKM',
+                'Rekapitulasi Outstanding Berdasarkan Wilayah',
+                'Rekapitulasi Outstanding Berdasarkan Sektor Usaha',
+                'Rincian Status Reschedule per Mitra',
+            ])
             ->assertSee('colspan="3"', false)
             ->assertSee('Cetak');
         $content = $response->getContent();
         $this->assertStringContainsString('<div class="outstanding-header-logos">', $content);
-        $this->assertStringContainsString('class="pumk-primary-button outstanding-print-button print:hidden"', $content);
-        $this->assertStringContainsString('.outstanding-print-button{display:none!important}', $content);
+        $this->assertStringContainsString('outstanding-section-actions', $content);
+        $this->assertStringContainsString('data-section-download-menu', $content);
+        $this->assertStringContainsString(route('pumk-admin.umkm-binaan.report-outstanding.export', ['section' => 'wilayah', 'format' => 'print']), $content);
+        $this->assertStringContainsString(route('pumk-admin.umkm-binaan.report-outstanding.export', ['section' => 'sektor', 'format' => 'excel']), $content);
+        $this->assertStringContainsString('data-quality-open', $content);
+        $this->assertStringContainsString('title="Klik untuk melihat daftar mitra"', $content);
+        $this->assertStringContainsString('id="quality-partners-lancar"', $content);
+        $this->assertStringContainsString('id="quality-partners-dialog"', $content);
+        $this->assertStringContainsString('quality-modal-table-scroll{flex:1 1 auto;min-height:0;max-height:60vh;overflow:auto', $content);
+        $this->assertStringContainsString('id="quality-modal-search"', $content);
+        $this->assertStringContainsString('Cari Nama UMKM / Mitra atau Wilayah', $content);
+        $this->assertStringContainsString('Menampilkan 0 dari 0 mitra', $content);
+        $this->assertStringContainsString("searchInput.addEventListener('input', updatePartnerSearch)", $content);
+        $this->assertStringContainsString("searchInput.value = '';", $content);
+        $this->assertStringContainsString("event.key === 'Escape'", $content);
+        $this->assertStringContainsString('Cetak Report', $content);
+        $this->assertStringContainsString('Unduh PDF', $content);
+        $this->assertStringContainsString('Unduh Excel', $content);
+        $this->assertStringContainsString('quality-modal-download-menu', $content);
+        $this->assertStringContainsString('z-index:50', $content);
+        $this->assertStringContainsString('__QUALITY_CATEGORY__', $content);
+        $this->assertStringContainsString('dialog.showModal()', $content);
+        $this->assertStringContainsString('if (event.target === dialog)', $content);
         $headerStart = strpos($content, '<div class="outstanding-heading">');
         $tableSectionStart = strpos($content, '<section class="pumk-card outstanding-section"');
         $this->assertNotFalse($headerStart);
         $this->assertNotFalse($tableSectionStart);
-        $this->assertStringNotContainsString('Cetak', substr($content, $headerStart, $tableSectionStart - $headerStart));
-        $this->assertFirstTablePrintButtonFollowsHeading($content, 'Rekapitulasi Outstanding Berdasarkan Wilayah');
 
         $response->assertViewHas('regionRows', function (array $rows): bool {
             $west = collect($rows)->firstWhere('label', 'Wilayah Barat');
 
             return $west['mitra_count'] === 2
-                && $west['principal'] === '2040.00'
-                && $west['interest'] === '300.00'
+                && $west['principal'] === '1420.00'
+                && $west['interest'] === '200.00'
                 && $west['problem_count'] === 2
                 && $west['problem_principal'] === '1420.00'
                 && $west['problem_interest'] === '200.00';
         });
 
         $response->assertViewHas('regionTotal', fn (array $total): bool => $total['mitra_count'] === 3
-            && $total['principal'] === '2860.00'
-            && $total['interest'] === '400.00'
+            && $total['principal'] === '2240.00'
+            && $total['interest'] === '300.00'
             && $total['problem_count'] === 3
             && $total['problem_principal'] === '2240.00'
             && $total['problem_interest'] === '300.00');
-        $response->assertViewHas('qualityRows', fn (array $rows): bool => count($rows) === 5
-            && array_column($rows, 'mitra_count') === [1, 1, 1, 1, 0]);
+        $response->assertViewHas('qualityRows', function (array $rows): bool {
+            return count($rows) === 6
+                && array_column($rows, 'label') === ['Lancar', 'Kurang Lancar', 'Diragukan', 'Macet', 'Bermasalah', 'Lunas']
+                && array_column($rows, 'mitra_count') === [1, 1, 1, 1, 0, 0];
+        });
+        $response->assertViewHas('qualityPartnerGroups', fn (array $groups): bool => array_map('count', $groups) === [
+            'lancar' => 1,
+            'kurang_lancar' => 1,
+            'diragukan' => 1,
+            'macet' => 1,
+            'bermasalah' => 0,
+            'lunas' => 0,
+        ]);
         $response->assertViewHas('qualityTotal', fn (array $total): bool => $total['mitra_count'] === 3
-            && $total['principal'] === '2860.00');
+            && $total['principal'] === '2860.00'
+            && $total['interest'] === '400.00');
+    }
+
+    public function test_lancar_modal_partner_rows_match_the_summary_count_and_amounts(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $region = PumkWilayah::create(['nama' => 'Wilayah Barat', 'slug' => 'wilayah-barat']);
+        $sector = PumkSektorUsaha::create(['nama' => 'Perdagangan', 'slug' => 'perdagangan']);
+        for ($index = 1; $index <= 14; $index++) {
+            $mitra = $this->mitra(
+                'Mitra Lancar '.str_pad((string) $index, 2, '0', STR_PAD_LEFT),
+                $region,
+                $sector,
+            );
+            $this->loan($mitra, 0);
+        }
+
+        $response = $this->get(route('pumk-admin.umkm-binaan.report-outstanding'))
+            ->assertOk()
+            ->assertSee('Mitra Lancar 14');
+        $viewData = $response->viewData();
+        $summary = collect($viewData['qualityRows'])->firstWhere('label', 'Lancar');
+        $partners = $viewData['qualityPartnerGroups']['lancar'];
+
+        $this->assertCount(14, $partners);
+        $this->assertSame($summary['mitra_count'], count($partners));
+        $this->assertSame(
+            $summary['principal'],
+            array_reduce($partners, fn (string $total, array $partner): string => bcadd($total, $partner['pokok_piutang'], 2), '0.00'),
+        );
+        $this->assertSame(
+            $summary['interest'],
+            array_reduce($partners, fn (string $total, array $partner): string => bcadd($total, $partner['bunga'], 2), '0.00'),
+        );
+        $this->assertSame(
+            14,
+            count(array_unique(array_column($partners, 'mitra_id'))),
+        );
+    }
+
+    public function test_internal_outstanding_report_tables_have_consistent_grid_header_and_total_styles(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $content = $this->get(route('pumk-admin.umkm-binaan.report-outstanding'))
+            ->assertOk()
+            ->getContent();
+
+        foreach ([
+            'Rekapitulasi Reschedule UMKM',
+            'Rincian Status Reschedule per Mitra',
+            'Rekapitulasi Outstanding Berdasarkan Wilayah',
+            'Rekapitulasi Outstanding Berdasarkan Sektor Usaha',
+            'Rekapitulasi Kualitas Piutang',
+            'Jumlah UMKM Binaan Aktif',
+            'Jumlah UMKM Binaan Lunas',
+            'sector-subheader-active',
+            'sector-subheader-problem',
+            'sector-subheader-lunas',
+            '.outstanding-table tbody tr:nth-child(odd){background:#fff}',
+            '.outstanding-table tbody tr:nth-child(even){background:rgba(248,250,252,.7)}',
+            '.outstanding-table tbody tr:hover{filter:brightness(.985)}',
+            'td.region-active-group',
+            'td.region-problem-group',
+            'td.region-lunas-group',
+            'data-section-download',
+            'data-section-download-trigger',
+            'data-section-download-menu',
+            'data-section-download-close',
+            'closeAllDropdowns',
+            'document.addEventListener(\'click\'',
+            'if (event.key === \'Escape\')',
+            '.outstanding-partner-table-wrap{max-height:520px;overflow:auto}',
+            '.outstanding-partner-table thead th{position:sticky;top:0;z-index:10}',
+            '.quality-modal-table-scroll{flex:1 1 auto;min-height:0;max-height:60vh;overflow:auto',
+            '.quality-modal-table thead th{position:sticky;top:0;z-index:2}',
+            '.quality-trigger-row{cursor:pointer;transition:background-color .15s ease}',
+            '.quality-modal-search-results{margin:6px 0 0;color:#64748b;font-size:12px}',
+            "searchInput.addEventListener('input', updatePartnerSearch)",
+            "searchInput.value = '';",
+            "event.key === 'Escape'",
+            'row.hidden = !matches',
+            'Menampilkan ',
+            '.outstanding-table th,.outstanding-table td{border-right:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:10px 16px}',
+            '.outstanding-table .text-left{text-align:left}',
+            '.outstanding-table .number{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}',
+            '.outstanding-table .center{text-align:center}',
+            '.outstanding-table thead th{border-bottom:2px solid #cbd5e1;background:#eff6ff;color:#0f172a',
+            '.outstanding-table thead .outstanding-group-heading{border-bottom:2px solid #94a3b8;background:#dbeafe}',
+            '.outstanding-table tfoot td{border-top:2px solid #cbd5e1;background:#f1f5f9;font-weight:600}',
+            '.reschedule-total-row td{border-top:2px solid #cbd5e1;background:#f1f5f9;font-weight:600}',
+            'class="outstanding-group-heading outstanding-problem-group"',
+            'class="outstanding-group-heading outstanding-lunas-group',
+            'class="outstanding-table-wrap outstanding-partner-table-wrap"',
+            'class="outstanding-table outstanding-partner-table"',
+            'id="quality-partners-dialog"',
+            'aria-modal="true"',
+            'Nama UMKM / Mitra',
+            'Status Pinjaman',
+            'Aksi',
+            'Tutup',
+            'dialog.showModal()',
+            'dialog.addEventListener(\'click\'',
+        ] as $expectedMarkup) {
+            $this->assertStringContainsString($expectedMarkup, $content);
+        }
+
+        $this->assertSame(6, substr_count($content, '<table class="outstanding-table'));
+        $this->assertSame(5, substr_count($content, '<div class="outstanding-table-wrap'));
+        $this->assertSame(6, substr_count($content, 'data-quality-category="'));
     }
 
     public function test_internal_and_bri_outstanding_reports_share_the_admin_shell_and_activate_their_sidebar_links(): void
@@ -156,7 +372,11 @@ class PumkOutstandingReportTest extends TestCase
             ->assertSee('Reschedule 3')
             ->assertSee('Reconditioning')
             ->assertDontSee('Tidak Reschedule / Normal')
-            ->assertSee('grid-template-columns:repeat(5,minmax(0,1fr))', false)
+            ->assertSee('Jumlah Mitra Binaan')
+            ->assertSee('Jumlah Mitra Aktif')
+            ->assertSee('Jumlah Mitra Lunas')
+            ->assertSee('Total Saldo Piutang')
+            ->assertSee('grid-template-columns:repeat(4,minmax(0,1fr))', false)
             ->assertViewHas('rescheduleRows', function (array $rows): bool {
                 return count($rows) === 6
                     && array_column($rows, 'label') === ['Normal', 'Reschedule 1', 'Reschedule 2', 'Reschedule 3', 'Reconditioning', 'Total']
@@ -269,8 +489,36 @@ class PumkOutstandingReportTest extends TestCase
             ->assertSee('Nilai Realisasi (Penyaluran)')
             ->assertSee('BRI Unit Madiun')
             ->assertSee('Perdagangan')
+            ->assertSee('quality-trigger-row cursor-pointer', false)
+            ->assertSee('title="Klik untuk melihat daftar mitra"', false)
+            ->assertSee('quality-modal-table-scroll', false)
+            ->assertSee('Outstanding / Piutang (Rp)', false)
+            ->assertSee('id="quality-partners-dialog"', false)
+            ->assertSee('id="quality-modal-search"', false)
+            ->assertSee('Cari Nama UMKM / Mitra, Unit BRI, atau KC BRI', false)
+            ->assertSee('Menampilkan 0 dari 0 mitra', false)
+            ->assertSee("searchInput.value = '';", false)
+            ->assertSee("searchInput.addEventListener('input', updatePartnerSearch)", false)
+            ->assertSee('Cetak Report', false)
+            ->assertSee('Unduh PDF', false)
+            ->assertSee('Unduh Excel', false)
+            ->assertSee('quality-modal-download-menu', false)
+            ->assertSee('z-index:50', false)
+            ->assertSee('__QUALITY_CATEGORY__', false)
+            ->assertSee('data-quality-dialog-close', false)
+            ->assertSee('event.key === \'Escape\'', false)
             ->assertDontSee('Mitra BRI Lama')
             ->assertDontSee('Bermasalah');
+
+        $content = $response->getContent();
+        $qualityPosition = strpos($content, 'Rekapitulasi Kualitas Piutang');
+        $unitPosition = strpos($content, 'Rekapitulasi Outstanding Berdasarkan Unit');
+        $sectorPosition = strpos($content, 'Rekapitulasi Outstanding Berdasarkan Sektor Usaha');
+        $this->assertNotFalse($qualityPosition);
+        $this->assertNotFalse($unitPosition);
+        $this->assertNotFalse($sectorPosition);
+        $this->assertTrue($qualityPosition < $unitPosition);
+        $this->assertTrue($unitPosition < $sectorPosition);
 
         $this->assertFirstTablePrintButtonFollowsHeading(
             $response->getContent(),
@@ -278,7 +526,7 @@ class PumkOutstandingReportTest extends TestCase
         );
 
         preg_match_all('/<th\b/', $response->getContent(), $headers);
-        $this->assertCount(16, $headers[0]);
+        $this->assertCount(24, $headers[0]);
         $response->assertDontSee('UMKM di-reschedule')
             ->assertDontSee('Reschedule (UMKM)')
             ->assertDontSee('Reschedule 1x');
@@ -302,10 +550,28 @@ class PumkOutstandingReportTest extends TestCase
             && $total['realization'] === '6500.00'
             && $total['outstanding'] === '3700.00');
         $response->assertViewHas('qualityRows', fn (array $rows): bool => array_column($rows, 'label') === [
-            'Lancar', 'Kurang Lancar', 'Diragukan', 'Macet',
-        ] && array_column($rows, 'mitra_count') === [1, 1, 1, 1]
-            && array_column($rows, 'realization') === ['1000.00', '2000.00', '3000.00', '500.00']);
-        $response->assertViewHas('qualityTotal', fn (array $total): bool => $total['mitra_count'] === 4
+            'Lancar', 'Kurang Lancar', 'Diragukan', 'Macet', 'Lunas',
+        ] && array_column($rows, 'mitra_count') === [0, 1, 1, 1, 0]
+            && array_column($rows, 'realization') === ['0.00', '2000.00', '3000.00', '1500.00', '0.00']
+            && array_column($rows, 'outstanding') === ['0.00', '1200.00', '1500.00', '1000.00', '0.00']);
+        $response->assertViewHas('qualityPartnerGroups', function (array $groups): bool {
+            $lessLancar = $groups['kurang_lancar'][0] ?? null;
+            $doubted = $groups['diragukan'][0] ?? null;
+            $bad = $groups['macet'][0] ?? null;
+
+            return $lessLancar['nama_mitra'] === 'Mitra BRI B'
+                && $lessLancar['unit_bri'] === 'BRI Unit Madiun'
+                && $lessLancar['kc_bri'] === 'KC Madiun'
+                && $lessLancar['sektor_usaha'] === 'Perdagangan'
+                && $lessLancar['nilai_realisasi'] === '2000.00'
+                && $lessLancar['outstanding'] === '1200.00'
+                && str_contains($lessLancar['profile_url'], '/umkm-binaan-bri/profil/')
+                && $doubted['nama_mitra'] === 'Mitra BRI C'
+                && $doubted['unit_bri'] === 'BRI Unit Ngawi'
+                && $doubted['kc_bri'] === 'KC Ngawi'
+                && $bad['nama_mitra'] === 'Mitra BRI A';
+        });
+        $response->assertViewHas('qualityTotal', fn (array $total): bool => $total['mitra_count'] === 3
             && $total['realization'] === '6500.00'
             && $total['outstanding'] === '3700.00');
 
@@ -314,6 +580,24 @@ class PumkOutstandingReportTest extends TestCase
             'tahun' => 2026,
         ]))->assertOk()
             ->assertSee('Januari 2026')
+            ->assertViewHas('regionTotal', fn (array $total): bool => $total['mitra_count'] === 1
+                && $total['realization'] === '100.00'
+                && $total['outstanding'] === '50.00');
+    }
+
+    public function test_bri_report_year_filter_defaults_to_latest_snapshot_month_in_that_year(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $this->briSnapshot('Mitra BRI 2025', 'BRI Unit Madiun', 'Perdagangan', 'Lancar', 100, 50, 10, 2025);
+        $this->briSnapshot('Mitra BRI 2026', 'BRI Unit Ngawi', 'Pertanian', 'Lancar', 1000, 800, 2, 2026);
+
+        $this->get(route('pumk-admin.umkm-binaan-bri.report-outstanding', ['tahun' => 2025]))
+            ->assertOk()
+            ->assertSee('Oktober 2025')
+            ->assertDontSee('Mitra BRI 2026')
+            ->assertViewHas('selectedMonth', 10)
+            ->assertViewHas('selectedYear', 2025)
             ->assertViewHas('regionTotal', fn (array $total): bool => $total['mitra_count'] === 1
                 && $total['realization'] === '100.00'
                 && $total['outstanding'] === '50.00');
@@ -356,6 +640,74 @@ class PumkOutstandingReportTest extends TestCase
                 && $total['outstanding'] === '1800.00');
     }
 
+    public function test_bri_lunas_category_and_list_filter_share_the_same_mitra_classification(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $zeroBalance = $this->briSnapshot(
+            'Mitra BRI Saldo Nol', 'BRI Unit Madiun', 'Perdagangan', 'Macet', 1000, 0, 2, 2026,
+        );
+        $paidStatus = $this->briSnapshot(
+            'Mitra BRI Status Lunas', 'BRI Unit Ngawi', 'Pertanian', 'Macet', 2000, 250, 2, 2026,
+            tanggalLunas: '2026-02-20',
+        );
+        $mixedActive = $this->briSnapshot(
+            'Mitra BRI Aktif Multi Fasilitas', 'BRI Unit Madiun', 'Perdagangan', 'Lancar', 1500, 900, 2, 2026,
+        );
+        $this->briSnapshot(
+            'Mitra BRI Aktif Multi Fasilitas', 'BRI Unit Madiun', 'Perdagangan', 'Lancar', 500, 0, 2, 2026,
+            $mixedActive,
+        );
+
+        $this->get(route('pumk-admin.umkm-binaan-bri.report-outstanding'))
+            ->assertOk()
+            ->assertSee('quality-badge is-lunas', false)
+            ->assertViewHas('qualityRows', fn (array $rows): bool => array_column($rows, 'label') === [
+                'Lancar', 'Kurang Lancar', 'Diragukan', 'Macet', 'Lunas',
+            ] && array_column($rows, 'mitra_count') === [1, 0, 0, 0, 2]
+                && array_column($rows, 'realization') === ['2000.00', '0.00', '0.00', '0.00', '3000.00']
+                && array_column($rows, 'outstanding') === ['900.00', '0.00', '0.00', '0.00', '250.00'])
+            ->assertViewHas('qualityTotal', fn (array $total): bool => $total['mitra_count'] === 3
+                && $total['realization'] === '5000.00'
+                && $total['outstanding'] === '1150.00');
+
+        $lunasList = $this->get(route('pumk-admin.umkm-binaan-bri.index', [
+            'bulan' => 2,
+            'tahun' => 2026,
+            'kolektibilitas' => 'lunas',
+        ]))->assertOk()
+            ->assertSee('Mitra BRI Saldo Nol')
+            ->assertSee('Mitra BRI Status Lunas')
+            ->assertSee('pumk-badge lunas', false)
+            ->assertDontSee('Mitra BRI Aktif Multi Fasilitas')
+            ->assertViewHas('mitraList', fn ($list): bool => $list->total() === 2
+                && $list->contains('id', $zeroBalance->id)
+                && $list->contains('id', $paidStatus->id)
+                && $list->every(fn ($mitra): bool => $mitra->report_collectibility === 'Lunas'
+                    && $mitra->report_collectibility_category === 'lunas'));
+
+        $lunasList->assertSee('value="lunas" selected', false);
+        $this->get(route('pumk-admin.umkm-binaan-bri.index', [
+            'bulan' => 2,
+            'tahun' => 2026,
+            'kolektibilitas' => 'lancar',
+        ]))->assertOk()
+            ->assertSee('Mitra BRI Aktif Multi Fasilitas')
+            ->assertSee('Lancar')
+            ->assertDontSee('Mitra BRI Saldo Nol')
+            ->assertDontSee('Mitra BRI Status Lunas')
+            ->assertViewHas('mitraList', fn ($list): bool => $list->total() === 1);
+
+        $this->get(route('pumk-admin.umkm-binaan-bri.index', [
+            'bulan' => 2,
+            'tahun' => 2026,
+            'kolektibilitas' => 'macet',
+        ]))->assertOk()
+            ->assertDontSee('Mitra BRI Saldo Nol')
+            ->assertDontSee('Mitra BRI Status Lunas')
+            ->assertViewHas('mitraList', fn ($list): bool => $list->total() === 0);
+    }
+
     public function test_bermasalah_remains_a_quality_bucket_for_regular_outstanding_reports(): void
     {
         $this->actingAs($this->pumkAdmin(), 'admin');
@@ -370,10 +722,11 @@ class PumkOutstandingReportTest extends TestCase
             ->assertSee('Bermasalah')
             ->assertSee('quality-badge is-bermasalah', false)
             ->assertViewHas('qualityRows', fn (array $rows): bool => array_column($rows, 'label') === [
-                'Lancar', 'Kurang Lancar', 'Diragukan', 'Macet', 'Bermasalah',
+                'Lancar', 'Kurang Lancar', 'Diragukan', 'Macet', 'Bermasalah', 'Lunas',
             ] && $rows[4]['mitra_count'] === 1
                 && $rows[4]['principal'] === '1000.00'
-                && $rows[4]['interest'] === '100.00')
+                && $rows[4]['interest'] === '100.00'
+                && $rows[5]['mitra_count'] === 0)
             ->assertViewHas('qualityTotal', fn (array $total): bool => $total['mitra_count'] === 1
                 && $total['principal'] === '1000.00')
             ->assertViewHas('regionTotal', fn (array $total): bool => $total['problem_count'] === 1
@@ -381,6 +734,84 @@ class PumkOutstandingReportTest extends TestCase
                 && $total['problem_interest'] === '100.00')
             ->assertViewHas('sectorTotal', fn (array $total): bool => $total['problem_count'] === 1
                 && $total['problem_principal'] === '1000.00');
+    }
+
+    public function test_lunas_loans_are_separated_from_active_quality_buckets_and_totals(): void
+    {
+        $this->actingAs($this->pumkAdmin(), 'admin');
+
+        $region = PumkWilayah::create(['nama' => 'Wilayah Kualitas Lunas', 'slug' => 'wilayah-kualitas-lunas']);
+        $sector = PumkSektorUsaha::create(['nama' => 'Sektor Kualitas Lunas', 'slug' => 'sektor-kualitas-lunas']);
+
+        $activeMitra = $this->mitra('Mitra Lancar Aktif', $region, $sector);
+        $activeLoan = $this->loan($activeMitra, 0);
+        $activeLoan->forceFill(['reschedule_ke1' => 'RS-AKTIF-1'])->save();
+
+        $paidMitra = $this->mitra('Mitra Status Lunas', $region, $sector);
+        $paidLoan = $this->loan($paidMitra, 0);
+        $paidLoan->forceFill([
+            'status' => PumkPinjaman::STATUS_LUNAS,
+            'is_active' => false,
+            'lunas_at' => '2026-07-31 12:00:00',
+            'reschedule_ke1' => 'RS-LUNAS-1',
+            'reschedule_ke2' => 'RS-LUNAS-2',
+        ])->save();
+
+        $zeroMitra = $this->mitra('Mitra Saldo Nol', $region, $sector);
+        $zeroLoan = $this->loan($zeroMitra, 0);
+        $baseline = $zeroLoan->baseline_sumber;
+        $baseline['sisa_pokok'] = '0.00';
+        $baseline['sisa_bunga'] = '0.00';
+        $baseline['formula_sumber']['sisa_pokok_raw'] = '0.00';
+        $baseline['formula_sumber']['sisa_bunga_raw'] = '0.00';
+        $baseline['formula_sumber']['total_sisa_raw'] = '0.00';
+        $zeroLoan->forceFill([
+            'baseline_sumber' => $baseline,
+            'sisa_pokok' => '0.00',
+            'sisa_bunga' => '0.00',
+            'total_sisa' => '0.00',
+            'reschedule_ke1' => 'RS-NOL-1',
+            'reschedule_ke2' => 'RS-NOL-2',
+            'reschedule_ke3' => 'RS-NOL-3',
+        ])->save();
+
+        $this->get(route('pumk-admin.umkm-binaan.report-outstanding'))
+            ->assertOk()
+            ->assertSee('quality-badge is-lunas', false)
+            ->assertViewHas('qualityRows', fn (array $rows): bool => array_column($rows, 'label') === [
+                'Lancar', 'Kurang Lancar', 'Diragukan', 'Macet', 'Bermasalah', 'Lunas',
+            ] && $rows[0]['mitra_count'] === 1
+                && $rows[0]['principal'] === '620.00'
+                && $rows[0]['interest'] === '100.00'
+                && $rows[0]['reschedule_once'] === 1
+                && $rows[1]['mitra_count'] === 0
+                && $rows[4]['mitra_count'] === 0
+                && $rows[5]['mitra_count'] === 2
+                && $rows[5]['principal'] === '620.00'
+                && $rows[5]['interest'] === '100.00'
+                && $rows[5]['reschedule_twice'] === 1
+                && $rows[5]['reschedule_three_or_more'] === 1)
+            ->assertViewHas('qualityTotal', fn (array $total): bool => $total['mitra_count'] === 3
+                && $total['principal'] === '1240.00'
+                && $total['interest'] === '200.00'
+                && $total['reschedule_once'] === 1
+                && $total['reschedule_twice'] === 1
+                && $total['reschedule_three_or_more'] === 1)
+            ->assertViewHas('regionTotal', fn (array $total): bool => $total['mitra_count'] === 3
+                && $total['principal'] === '1240.00'
+                && $total['interest'] === '200.00'
+                && $total['active_count'] === 1
+                && $total['active_principal'] === '620.00'
+                && $total['active_interest'] === '100.00'
+                && $total['lunas_count'] === 2
+                && $total['lunas_principal'] === '620.00'
+                && $total['lunas_interest'] === '100.00')
+            ->assertViewHas('jumlah_mitra_binaan', 3)
+            ->assertViewHas('jumlah_mitra_aktif', 1)
+            ->assertViewHas('jumlah_mitra_lunas', 2)
+            ->assertViewHas('total_saldo_piutang', '1440.00')
+            ->assertSee('href="'.route('pumk-admin.umkm-binaan.index', ['status' => 'aktif']).'"', false)
+            ->assertSee('href="'.route('pumk-admin.umkm-binaan.index', ['status' => 'semua']).'&amp;kolektibilitas=lunas"', false);
     }
 
     public function test_umkm_binaan_list_alias_preserves_existing_mitra_route_and_dashboard_links(): void
@@ -576,6 +1007,7 @@ class PumkOutstandingReportTest extends TestCase
         ?string $regency = null,
         ?string $kodeUnit = null,
         int $rescheduleCount = 0,
+        ?string $tanggalLunas = null,
     ): PumkBriMitra {
         $mitra ??= PumkBriMitra::create([
             'nama_mitra' => $mitraName,
@@ -610,6 +1042,7 @@ class PumkOutstandingReportTest extends TestCase
             'jumlah_realisasi' => $realization,
             'outstanding' => $outstanding,
             'kolektibilitas_bumn' => $quality,
+            'tanggal_lunas' => $tanggalLunas,
             'jumlah_reschedule' => $rescheduleCount,
         ]);
 

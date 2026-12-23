@@ -66,8 +66,8 @@
             <div class="pumk-alert success" role="status">{{ session('success') }}</div>
         @endif
 
-        <form method="GET" action="{{ route($binaanRoutePrefix.'.index') }}" class="pumk-card pumk-filter pumk-mitra-filter">
-            <input type="hidden" name="status" value="{{ $statusFilter }}">
+        <form id="mitra-filter-form" method="GET" action="{{ route($binaanRoutePrefix.'.index') }}" class="pumk-card pumk-filter pumk-mitra-filter">
+            <input id="mitra-status-filter" type="hidden" name="status" value="{{ $statusFilter }}">
             <div class="pumk-filter-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div class="pumk-field">
                     <label for="q">Cari Nama Mitra</label>
@@ -189,4 +189,48 @@
             @endif
         </section>
     </div>
+
+    @if(!$briMode)
+        <script>
+            (function () {
+                var form = document.getElementById('mitra-filter-form');
+                var status = document.getElementById('mitra-status-filter');
+                var collectibility = document.getElementById('kolektibilitas');
+
+                if (!form || !status || !collectibility) {
+                    return;
+                }
+
+                var statusBeforeLunas = status.value;
+                function syncLunasStatus() {
+                    if (collectibility.value === 'lunas') {
+                        if (status.value !== 'semua') {
+                            statusBeforeLunas = status.value;
+                        }
+                        status.value = 'semua';
+
+                        return;
+                    }
+
+                    if (status.value === 'semua' && statusBeforeLunas !== 'semua') {
+                        status.value = statusBeforeLunas;
+                    }
+                    statusBeforeLunas = status.value;
+                }
+
+                collectibility.addEventListener('change', function () {
+                    syncLunasStatus();
+                    if (collectibility.value === 'lunas') {
+                        if (typeof form.requestSubmit === 'function') {
+                            form.requestSubmit();
+                        } else {
+                            form.submit();
+                        }
+                    }
+                });
+                form.addEventListener('submit', syncLunasStatus);
+                syncLunasStatus();
+            })();
+        </script>
+    @endif
 </x-layouts.admin>

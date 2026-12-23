@@ -46,6 +46,149 @@ class PumkCollectibilitySummaryTest extends TestCase
         );
     }
 
+    public function test_category_for_mitra_is_mutually_exclusive(): void
+    {
+        $mitra = $this->mitra('Mitra Mutual Exclusive');
+        $service = app(PumkCollectibilitySummaryService::class);
+        $paid = $this->loan($mitra, 'macet', '500.00', true);
+        $zero = $this->loan($mitra, 'lancar', '0.00');
+
+        $this->assertSame('lunas', $service->categoryForMitra([$paid, $zero]));
+
+        $active = $this->loan($mitra, 'lancar', '100.00');
+        $this->assertSame('lancar', $service->categoryForMitra([$paid, $zero, $active]));
+
+        $activeMacet = $this->loan($mitra, 'macet', '200.00');
+        $this->assertSame('macet', $service->categoryForMitra([$paid, $zero, $active, $activeMacet]));
+    }
+
+    public function test_category_label_for_loan_prioritizes_lunas_and_preserves_active_collectibility_labels(): void
+    {
+        $mitra = $this->mitra('Mitra Kategori');
+        $service = app(PumkCollectibilitySummaryService::class);
+        $settled = $this->loan($mitra, 'macet', '500.00', true);
+        $zeroBalance = $this->loan($mitra, 'lancar', '0.00');
+        DB::table('pumk_pinjaman')->where('id', $zeroBalance->id)->update(['total_sisa' => '25.00']);
+        $zeroBalance->refresh();
+
+        $this->assertSame('Lunas', $service->categoryLabelForLoan($settled));
+        $this->assertSame('Lunas', $service->categoryLabelForLoan($zeroBalance));
+
+        foreach ([
+            ['lancar', 'Lancar'],
+            ['kurang_lancar', 'Kurang Lancar'],
+            ['diragukan', 'Diragukan'],
+            ['macet', 'Macet'],
+        ] as [$category, $expectedLabel]) {
+            $loan = $this->loan($mitra, $category, '100.00');
+            if ($category === 'lancar') {
+                DB::table('pumk_pinjaman')->where('id', $loan->id)->update(['total_sisa' => '0.00']);
+                $loan->refresh();
+            }
+            $this->assertSame($expectedLabel, $service->categoryLabelForLoan($loan));
+        }
+
+        $problematic = $this->loan($mitra, null, '100.00');
+        $baseline = $problematic->baseline_sumber;
+        $baseline['manual_snapshot'] = true;
+        $baseline['kolektibilitas'] = 'bermasalah';
+        $problematic->update(['baseline_sumber' => $baseline]);
+        $notRated = $this->loan($mitra, null, '50.00');
+
+        $this->assertSame('Bermasalah', $service->categoryLabelForLoan($problematic->fresh()));
+        $this->assertSame('Belum Dinilai', $service->categoryLabelForLoan($notRated));
+    }
+
+    public function test_lunas_collectibility_filter_works_across_active_lunas_and_all_tabs(): void
+    {
+        $activeZeroMitra = $this->mitra('Mitra Aktif Saldo Nol');
+        $this->loan($activeZeroMitra, 'lancar', '0.00');
+        $paidMitra = $this->mitra('Mitra Status Lunas');
+        $this->loan($paidMitra, 'macet', '500.00', true);
+        $activeMacetMitra = $this->mitra('Mitra Macet Aktif');
+        $this->loan($activeMacetMitra, 'macet', '500.00');
+        $this->actingAs($this->admin(), 'admin');
+
+        $allLunasUrl = route('pumk-admin.mitra.index', [
+            'kolektibilitas' => 'lunas',
+            'status' => 'semua',
+        ]);
+        $activeLunasRedirect = $this->get(route('pumk-admin.mitra.index', [
+            'status' => 'aktif',
+            'kolektibilitas' => 'lunas',
+        ]))->assertRedirect($allLunasUrl);
+        $activeLunas = $this->get($allLunasUrl)->assertOk()
+            ->assertSee('value="lunas" selected', false)
+            ->assertSee('pumk-badge lunas', false)
+            ->assertSee('Mitra Aktif Saldo Nol')
+            ->assertSee('Mitra Status Lunas')
+            ->assertViewHas('statusFilter', 'semua')
+            ->assertViewHas('mitraList', fn ($list): bool => $list->count() === 2)
+            ->assertViewHas('collectibilitySummary', fn (array $summary): bool => $summary['nominal']['lunas'] === '500.00');
+        $this->assertNotNull($activeLunasRedirect->headers->get('Location'));
+        $activeLunas->assertSee('id="mitra-status-filter"', false)
+            ->assertSee("collectibility.addEventListener('change', function ()", false)
+            ->assertSee('form.requestSubmit()', false)
+            ->assertSee("form.addEventListener('submit', syncLunasStatus)", false);
+
+        $this->get(route('pumk-admin.mitra.index', [
+            'status' => 'lunas',
+            'kolektibilitas' => 'lunas',
+        ]))->assertRedirect($allLunasUrl);
+
+        $allLunas = $this->get(route('pumk-admin.mitra.index', [
+            'status' => 'semua',
+            'kolektibilitas' => 'lunas',
+        ]))->assertOk()
+            ->assertSee('Mitra Aktif Saldo Nol')
+            ->assertSee('Mitra Status Lunas')
+            ->assertDontSee('Mitra Macet Aktif')
+            ->assertViewHas('mitraList', fn ($list): bool => $list->count() === 2);
+
+        $allMacet = $this->get(route('pumk-admin.mitra.index', [
+            'status' => 'semua',
+            'kolektibilitas' => 'macet',
+        ]))->assertOk()
+            ->assertSee('Mitra Macet Aktif')
+            ->assertDontSee('Mitra Status Lunas')
+            ->assertViewHas('mitraList', fn ($list): bool => $list->count() === 1
+                && $list->first()->id === $activeMacetMitra->id);
+    }
+
+    public function test_lunas_filter_pagination_keeps_all_status_scope_and_category(): void
+    {
+        for ($index = 1; $index <= 16; $index++) {
+            $mitra = $this->mitra('Mitra Arsip '.str_pad((string) $index, 2, '0', STR_PAD_LEFT));
+            $this->loan($mitra, 'macet', '5.00', true);
+        }
+        $this->actingAs($this->admin(), 'admin');
+
+        $allLunasUrl = route('pumk-admin.mitra.index', [
+            'kolektibilitas' => 'lunas',
+            'status' => 'semua',
+        ]);
+        $redirect = $this->get(route('pumk-admin.mitra.index', [
+            'status' => 'aktif',
+            'kolektibilitas' => 'lunas',
+        ]))->assertRedirect($allLunasUrl);
+        $this->assertNotNull($redirect->headers->get('Location'));
+
+        $firstPage = $this->get($allLunasUrl)->assertOk()
+            ->assertViewHas('statusFilter', 'semua')
+            ->assertViewHas('mitraList', fn ($list): bool => $list->total() === 16 && $list->count() === 15);
+        $firstPage->assertSee('status=semua', false)
+            ->assertSee('kolektibilitas=lunas', false);
+
+        $this->get(route('pumk-admin.mitra.index', [
+            'kolektibilitas' => 'lunas',
+            'status' => 'semua',
+            'page' => 2,
+        ]))->assertOk()
+            ->assertSee('Mitra Arsip 16')
+            ->assertViewHas('statusFilter', 'semua')
+            ->assertViewHas('mitraList', fn ($list): bool => $list->total() === 16 && $list->count() === 1);
+    }
+
     public function test_exact_signed_amounts_count_each_loan_once_across_active_and_archive(): void
     {
         $a = $this->mitra('Mitra A');
@@ -62,9 +205,9 @@ class PumkCollectibilitySummaryTest extends TestCase
         $result = app(PumkCollectibilitySummaryService::class)->summarize([]);
 
         $this->assertSame([
-            'lancar' => '786768.00', 'kurang_lancar' => '500000.00',
-            'diragukan' => '0.00', 'macet' => '2100000.00',
-            'bermasalah' => '0.00',
+            'lancar' => '1000000.00', 'kurang_lancar' => '500000.00',
+            'diragukan' => '0.00', 'macet' => '2000000.00',
+            'bermasalah' => '0.00', 'lunas' => '-113232.00',
             'belum_dinilai' => '250000.00',
         ], $result['nominal']);
         $this->assertSame('3636768.00', $result['subtotal']);
@@ -76,11 +219,12 @@ class PumkCollectibilitySummaryTest extends TestCase
         $this->get(route('pumk-admin.mitra.index', ['kolektibilitas' => '']))
             ->assertOk()->assertDontSee('class="pumk-collectibility-footer"', false);
         foreach ([
-            'lancar' => ['Total Sisa Lancar:', 'Rp786.768'],
+            'lancar' => ['Total Sisa Lancar:', 'Rp1.000.000'],
             'kurang_lancar' => ['Total Sisa Kurang Lancar:', 'Rp500.000'],
             'diragukan' => ['Total Sisa Diragukan:', 'Rp0'],
-            'macet' => ['Total Sisa Macet:', 'Rp2.100.000'],
+            'macet' => ['Total Sisa Macet:', 'Rp2.000.000'],
             'bermasalah' => ['Total Sisa Bermasalah:', 'Rp0'],
+            'lunas' => ['Total Sisa Lunas:', 'Rp-113.232'],
         ] as $category => [$label, $amount]) {
             $this->get(route('pumk-admin.mitra.index', ['kolektibilitas' => $category]))
                 ->assertOk()->assertSee('class="pumk-collectibility-footer"', false)->assertSee($label)->assertSee($amount)
@@ -117,7 +261,7 @@ class PumkCollectibilitySummaryTest extends TestCase
         $this->get(route('pumk-admin.mitra.index', ['status' => 'aktif', 'kolektibilitas' => 'macet', 'page' => 1]))
             ->assertOk()->assertSee('Total Sisa Macet:')->assertSee('Rp125');
         $this->get(route('pumk-admin.mitra.index', ['status' => 'lunas', 'kolektibilitas' => 'macet', 'page' => 2]))
-            ->assertOk()->assertSee('Total Sisa Macet:')->assertSee('Rp125');
+            ->assertOk()->assertSee('Total Sisa Macet:')->assertSee('Rp0');
         $this->get(route('pumk-admin.mitra.index', ['status' => 'semua', 'kolektibilitas' => 'lancar', 'page' => 1]))
             ->assertOk()->assertSee('Total Sisa Lancar:')->assertSee('Rp635');
         $this->get(route('pumk-admin.mitra.index', ['status' => 'semua', 'kolektibilitas' => 'lancar', 'page' => 2]))
@@ -177,16 +321,18 @@ class PumkCollectibilitySummaryTest extends TestCase
         $result = app(PumkCollectibilitySummaryService::class)->summarize([]);
 
         $this->assertSame(1, $result['unknown_balances']);
-        $this->assertSame('110.00', $result['nominal']['macet']);
-        $this->assertSame('30.00', $result['nominal']['kurang_lancar']);
-        $this->assertSame('200.00', $result['nominal']['lancar']);
+        $this->assertSame('0.00', $result['nominal']['macet']);
+        $this->assertSame('40.00', $result['nominal']['lunas']);
+        $this->assertSame('0.00', $result['nominal']['kurang_lancar']);
+        $this->assertSame('300.00', $result['nominal']['lancar']);
         $this->assertSame('340.00', $result['subtotal']);
         $selected = app(PumkCollectibilitySummaryService::class)->summarize([], 'macet');
         $this->assertSame(0, $selected['unknown_balances']);
-        $this->assertSame('110.00', $selected['nominal']['macet']);
+        $this->assertSame('0.00', $selected['nominal']['macet']);
         $this->actingAs($this->admin(), 'admin');
         $this->get(route('pumk-admin.mitra.index', ['kolektibilitas' => 'macet']))
-            ->assertOk()->assertSee('Total Sisa Macet:')->assertSee('Rp110')
+            ->assertOk()->assertSee('Total Sisa Macet:')
+            ->assertViewHas('collectibilitySummary', fn (array $summary): bool => $summary['nominal']['macet'] === '0.00')
             ->assertDontSee('pinjaman pada kategori ini memiliki saldo belum tersedia.');
     }
 
@@ -231,7 +377,8 @@ class PumkCollectibilitySummaryTest extends TestCase
         $result = app(PumkCollectibilitySummaryService::class)->summarize([]);
 
         $this->assertSame('0.00', $result['nominal']['macet']);
-        $this->assertSame('100.00', $result['nominal']['lancar']);
+        $this->assertSame('0.00', $result['nominal']['lancar']);
+        $this->assertSame('100.00', $result['nominal']['lunas']);
         $this->assertSame('lancar', $loan->fresh()->kolektibilitas);
     }
 
@@ -251,7 +398,8 @@ class PumkCollectibilitySummaryTest extends TestCase
 
         $result = app(PumkCollectibilitySummaryService::class)->summarize(['q' => 'Nama Sama']);
 
-        $this->assertSame('100.00', $result['nominal']['macet']);
+        $this->assertSame('0.00', $result['nominal']['macet']);
+        $this->assertSame('100.00', $result['nominal']['lunas']);
         $this->assertSame('100.00', $result['subtotal']);
         $this->assertSame(0, $result['unknown_balances']);
         $this->actingAs($this->admin(), 'admin');
@@ -356,16 +504,23 @@ class PumkCollectibilitySummaryTest extends TestCase
         ]);
         $result = app(PumkCollectibilitySummaryService::class)->summarize([]);
         $this->assertSame('0.00', $result['nominal']['macet']);
-        $this->assertSame('-193232.00', $result['nominal']['lancar']);
+        $this->assertSame('0.00', $result['nominal']['lancar']);
+        $this->assertSame('-193232.00', $result['nominal']['lunas']);
+        $allLunasUrl = route('pumk-admin.mitra.index', [
+            'kolektibilitas' => 'lunas',
+            'status' => 'semua',
+        ]);
         $this->actingAs($this->admin(), 'admin')
-            ->get(route('pumk-admin.mitra.index', ['status' => 'lunas', 'kolektibilitas' => 'lancar']))
-            ->assertOk()->assertSee('Kategori Penutupan')->assertSee('Total Sisa Lancar:')
+            ->get(route('pumk-admin.mitra.index', ['status' => 'lunas', 'kolektibilitas' => 'lunas']))
+            ->assertRedirect($allLunasUrl);
+        $this->get($allLunasUrl)
+            ->assertOk()->assertSee('Kategori Penutupan')->assertSee('Total Sisa Lunas:')
             ->assertViewHas('mitraList', fn ($list) => $list->first()->pinjaman->first()->id === $loan->id);
 
         $loan->closures()->firstOrFail()->update([
             'settlement_snapshot' => ['lunas_total_saldo' => '-193232.00', 'kolektibilitas' => null],
         ]);
-        $this->assertSame('-193232.00', app(PumkCollectibilitySummaryService::class)->summarize([])['nominal']['lancar']);
+        $this->assertSame('-193232.00', app(PumkCollectibilitySummaryService::class)->summarize([])['nominal']['lunas']);
     }
 
     public function test_recap_sums_raw_source_aw_before_rounding_category_subtotal(): void

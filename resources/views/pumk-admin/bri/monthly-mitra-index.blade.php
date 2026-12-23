@@ -58,7 +58,7 @@
                     <label for="kolektibilitas">Kolektabilitas</label>
                     <select id="kolektibilitas" name="kolektibilitas" class="pumk-select">
                         <option value="">Semua status</option>
-                        @foreach(['lancar' => 'Lancar', 'kurang_lancar' => 'Kurang Lancar', 'diragukan' => 'Diragukan', 'macet' => 'Macet'] as $value => $label)
+                        @foreach($collectibilityOptions as $value => $label)
                             <option value="{{ $value }}" @selected($selectedCollectibility === $value)>{{ $label }}</option>
                         @endforeach
                     </select>
@@ -110,7 +110,13 @@
                             <td>{{ $mitra->report_unit }}</td>
                             <td>{{ $mitra->report_region }}</td>
                             <td>{{ $mitra->report_sector }}</td>
-                            <td>{{ $mitra->report_collectibility }}</td>
+                            <td>
+                                @if($mitra->report_collectibility_category)
+                                    <span class="pumk-badge {{ $mitra->report_collectibility_category }}">{{ $mitra->report_collectibility }}</span>
+                                @else
+                                    {{ $mitra->report_collectibility }}
+                                @endif
+                            </td>
                             <td style="text-align:right;font-weight:600">Rp {{ number_format((float) $mitra->report_outstanding, 0, ',', '.') }}</td>
                             <td class="actions">
                                 <a href="{{ route($profileRouteName, ['mitra' => $mitra->id, 'bulan' => $selectedMonth, 'tahun' => $selectedYear]) }}" class="pumk-table-action is-primary">Profil</a>

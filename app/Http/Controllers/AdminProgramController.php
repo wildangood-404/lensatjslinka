@@ -12,6 +12,7 @@ use App\Models\ProgramTpbAllocation;
 use App\Models\StatusLog;
 use App\Models\TpbDashboard;
 use App\Models\TpbRkaBudget;
+use App\Services\AdminTjsl\ProgramArchiveDownload;
 use App\Services\AdminTjsl\ProgramChanges;
 use App\Services\AdminTjsl\ProgramDocuments;
 use App\Services\AdminTjsl\ProgramPages;
@@ -31,6 +32,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminProgramController extends Controller
@@ -118,6 +120,13 @@ class AdminProgramController extends Controller
     public function show(Request $request, Program $program): View
     {
         return $this->pages->show($request, $program);
+    }
+
+    public function downloadAll(Request $request, Program $program, ProgramArchiveDownload $download): BinaryFileResponse
+    {
+        $this->pages->authorizeOwner($request, $program);
+
+        return $download->download($program);
     }
 
     public function edit(Request $request, Program $program): View

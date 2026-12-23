@@ -6,14 +6,19 @@ use App\Models\NewsItem;
 use App\Models\Pillar;
 use App\Models\Program;
 use App\Models\ProgramKerjaRka;
+use App\Models\PumkBriAnnualFundSummary;
 use App\Models\PumkBriPeriod;
 use App\Models\PumkBriRealization;
+use App\Models\PumkBriSnapshotBulanan;
 use App\Models\PumkMitra;
 use App\Models\PumkPinjaman;
 use App\Models\ProgramTpbAllocation;
 use App\Models\TpbDashboard;
-use App\Models\TpbRkaBudget;
+use App\Services\Monitoring\PumkInternalMonitoringService;
+use App\Services\ProgramKerjaRkaSummary;
 use App\Services\ProgramRealizationSummary;
+use App\Services\ProgramReportQuery;
+use App\Services\TpbRkaBudgetSummary;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -63,7 +68,7 @@ class HomeShowcaseData
                 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
             ],
             'regular' => $this->umkmData('reguler'),
-            'bri' => $this->briData(),
+            'bri' => $this->briData($filters),
         ];
     }
 
@@ -302,8 +307,8 @@ class HomeShowcaseData
                 (float) $row['allocation_realized'],
             ));
 
-        $budgetQuery = TpbRkaBudget::query()->forPeriod($budgetYear, $month)->when($tpbId, fn (Builder $query) => $query->where('tpb_dashboard_id', $tpbId));
-        $rkaBudget = (float) (clone $budgetQuery)->sum('pagu_anggaran');
+        $rkaBudgetsByTpb = app(TpbRkaBudgetSummary::class)->forPeriod($budgetYear, $month, $tpbId);
+        $rkaBudget = (float) $rkaBudgetsByTpb->sum();
         $rkaRealized = (float) ProgramTpbAllocation::query()
             ->where('tahun', $budgetYear)
             ->whereNotNull('realisasi_anggaran')
@@ -317,6 +322,25 @@ class HomeShowcaseData
                 });
             })
             ->sum('realisasi_anggaran');
+        $reportFilters = array_filter([
+            'tpb_dashboard_id' => $tpbId,
+            'is_program_prioritas' => $priorityFilter,
+        ], static fn ($value): bool => $value !== null && $value !== '');
+        $reportPrograms = app(ProgramReportQuery::class)->forPeriod($budgetYear, $month, $reportFilters);
+        $reportRealizationSummary = app(ProgramRealizationSummary::class);
+        $reportProgramRows = $reportPrograms->map(
+            fn (Program $program): array => $reportRealizationSummary->forProgram($program),
+        );
+        $programKerjaReportSummary = app(ProgramKerjaRkaSummary::class)
+            ->forReport($budgetYear, $month, $reportFilters)['summary'];
+        $reportSummary = [
+            'rka_budget' => $rkaBudget,
+            'cash_total' => (float) $reportProgramRows->sum(fn (array $row): float => (float) $row['cash_real']),
+            'valuation_total' => (float) $reportProgramRows->sum(fn (array $row): float => (float) $row['valuation_total']),
+            'actual_realization_total' => (float) $reportProgramRows->sum(fn (array $row): float => (float) $row['total_realization']),
+            'program_count' => $programKerjaReportSummary['program_count'],
+            'performed_program_count' => $programKerjaReportSummary['performed_program_count'],
+        ];
 
         return [
             'total' => (int) (clone $publicPrograms)->count(),
@@ -336,6 +360,8 @@ class HomeShowcaseData
                 'priority_completed' => $priorityCompleted,
                 'priority_percent' => $priorityTotal > 0 ? round($priorityCompleted / $priorityTotal * 100, 1) : 0,
             ],
+            'report_summary' => $reportSummary,
+            'annual_series' => $this->programAnnualSeries($filters),
             'pillars' => $pillarData->values(),
             'monthly_realization' => $monthlyRealization,
             'tpb_realization' => $tpbOptions
@@ -399,10 +425,11 @@ class HomeShowcaseData
             'regions' => $this->mitraBreakdown($category, 'region'),
             'sectors' => $this->mitraBreakdown($category, 'sector'),
             'quality' => $this->qualityData($category),
+            'annual_series' => $category === 'reguler' ? $this->regularAnnualSeries() : [],
         ];
     }
 
-    private function briData(): array
+    private function briData(array $filters): array
     {
         $periods = PumkBriPeriod::query()
             ->withSum('realisasi', 'nominal')
@@ -416,14 +443,301 @@ class HomeShowcaseData
             ])
             ->reverse()
             ->values();
+        $snapshotPeriod = $this->briSnapshotPeriod($filters);
 
         return [
             'total_mitra' => (int) PumkMitra::query()->where('kategori_binaan', 'bri')->count(),
             'total_rka' => (float) PumkBriPeriod::query()->sum('anggaran_rka'),
             'total_realization' => (float) PumkBriRealization::query()->sum('nominal'),
             'periods' => $periods,
-            'quality' => $this->qualityData('bri'),
+            'annual_series' => $this->briAnnualSeries(),
+            'regions' => $snapshotPeriod === null ? [] : $this->briSnapshotBreakdown('region', $snapshotPeriod),
+            'sectors' => $snapshotPeriod === null ? [] : $this->briSnapshotBreakdown('sector', $snapshotPeriod),
+            'quality' => $snapshotPeriod === null ? [] : $this->briSnapshotQuality($snapshotPeriod),
         ];
+    }
+
+    /**
+     * @return list<array{
+     *     year:int,
+     *     rka:float,
+     *     program_kerja_count:int,
+     *     cash_real:float,
+     *     valuation:float,
+     *     realization:float,
+     *     percentage:float,
+     *     target:array{type:string,section:string,params:array<string,int|string>}
+     * }>
+     */
+    private function programAnnualSeries(array $filters): array
+    {
+        $years = ProgramKerjaRka::query()
+            ->select('tahun')
+            ->distinct()
+            ->orderBy('tahun')
+            ->pluck('tahun')
+            ->map(fn ($year): int => (int) $year)
+            ->values();
+        $tpbId = isset($filters['tpb_dashboard_id']) && $filters['tpb_dashboard_id'] !== ''
+            ? (int) $filters['tpb_dashboard_id']
+            : null;
+        $priority = $filters['is_program_prioritas'] ?? null;
+        $reportFilters = array_filter([
+            'tpb_dashboard_id' => $tpbId,
+            'is_program_prioritas' => $priority,
+        ], static fn ($value): bool => $value !== null && $value !== '');
+
+        return $years->map(function (int $year) use ($reportFilters, $tpbId, $priority): array {
+            $summary = app(ProgramKerjaRkaSummary::class)
+                ->forReport($year, null, $reportFilters)['summary'];
+            $cashReal = (float) $summary['cash_total'];
+            $valuation = (float) $summary['valuation_total'];
+            $realization = $cashReal + $valuation;
+            $rka = (float) $summary['planned_budget'];
+            $params = ['tahun' => $year];
+            if ($tpbId !== null) {
+                $params['tpb_dashboard_id'] = $tpbId;
+            }
+            if ($priority !== null && $priority !== '') {
+                $params['is_program_prioritas'] = (string) ((bool) $priority ? 1 : 0);
+            }
+
+            return [
+                'year' => $year,
+                'rka' => $rka,
+                'program_kerja_count' => (int) $summary['program_count'],
+                'cash_real' => $cashReal,
+                'valuation' => $valuation,
+                'realization' => $realization,
+                'percentage' => $rka > 0 ? round($realization / $rka * 100, 1) : 0.0,
+                'target' => [
+                    'type' => 'filter',
+                    'section' => 'program',
+                    'params' => $params,
+                ],
+            ];
+        })->all();
+    }
+
+    /**
+     * @return list<array{
+     *     year:int,
+     *     outstanding:?float,
+     *     mitra_count:?int,
+     *     target:array{type:string,modal:string,params:array{year:int}}
+     * }>
+     */
+    private function regularAnnualSeries(): array
+    {
+        $currentYear = (int) Carbon::now('Asia/Jakarta')->year;
+        if ($currentYear < PumkInternalMonitoringService::MIN_REPORT_YEAR) {
+            return [];
+        }
+
+        $monitoring = app(PumkInternalMonitoringService::class);
+
+        return collect(range(PumkInternalMonitoringService::MIN_REPORT_YEAR, $currentYear))
+            ->map(function (int $year) use ($monitoring): array {
+                $report = $monitoring->report($year, 'reguler');
+
+                return [
+                    'year' => $year,
+                    'outstanding' => $report['total_saldo_piutang'],
+                    'mitra_count' => $report['total_binaan'],
+                    'target' => [
+                        'type' => 'modal',
+                        'modal' => 'regular-annual-detail',
+                        'params' => ['year' => $year],
+                    ],
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * @return list<array{
+     *     year:int,
+     *     total_dana_ditransfer:float,
+     *     penyaluran:float,
+     *     sisa_dana_akhir:float,
+     *     target:array{type:string,modal:string,section:string,params:array{tahun:int}}
+     * }>
+     */
+    private function briAnnualSeries(): array
+    {
+        return PumkBriAnnualFundSummary::query()
+            ->orderBy('tahun')
+            ->get(['tahun', 'total_dana_ditransfer', 'penyaluran', 'sisa_dana_akhir'])
+            ->map(fn (PumkBriAnnualFundSummary $summary): array => [
+                'year' => (int) $summary->tahun,
+                'total_dana_ditransfer' => (float) $summary->total_dana_ditransfer,
+                'penyaluran' => (float) $summary->penyaluran,
+                'sisa_dana_akhir' => (float) $summary->sisa_dana_akhir,
+                'target' => [
+                    'type' => 'modal',
+                    'modal' => 'bri-annual-fund-summary',
+                    'section' => 'annual-fund-summary',
+                    'params' => ['tahun' => (int) $summary->tahun],
+                ],
+            ])
+            ->all();
+    }
+
+    /**
+     * @return array{tahun:int,bulan:int}|null
+     */
+    private function briSnapshotPeriod(array $filters): ?array
+    {
+        $periods = PumkBriSnapshotBulanan::query()
+            ->select(['tahun', 'bulan'])
+            ->distinct()
+            ->orderByDesc('tahun')
+            ->orderByDesc('bulan')
+            ->get();
+        $latestPeriod = $periods->first();
+        if ($latestPeriod === null) {
+            return null;
+        }
+
+        $useLatestPeriod = (bool) ($filters['bri_latest_snapshot']
+            ?? (! array_key_exists('tahun', $filters) && ! array_key_exists('bulan', $filters)));
+        if ($useLatestPeriod) {
+            return ['tahun' => (int) $latestPeriod->tahun, 'bulan' => (int) $latestPeriod->bulan];
+        }
+
+        $year = isset($filters['tahun']) && $filters['tahun'] !== ''
+            ? (int) $filters['tahun']
+            : (int) $latestPeriod->tahun;
+        $yearPeriods = $periods->filter(fn ($period): bool => (int) $period->tahun === $year);
+        $month = isset($filters['bulan']) && $filters['bulan'] !== ''
+            ? (int) $filters['bulan']
+            : null;
+        if ($month !== null) {
+            $matchingPeriod = $yearPeriods->first(fn ($period): bool => (int) $period->bulan === $month);
+            if ($matchingPeriod !== null) {
+                return ['tahun' => (int) $matchingPeriod->tahun, 'bulan' => (int) $matchingPeriod->bulan];
+            }
+
+            $yearPeriods = $yearPeriods->filter(fn ($period): bool => (int) $period->bulan <= $month);
+        }
+
+        $fallbackPeriod = $yearPeriods->first() ?? $periods->first();
+
+        return $fallbackPeriod === null
+            ? null
+            : ['tahun' => (int) $fallbackPeriod->tahun, 'bulan' => (int) $fallbackPeriod->bulan];
+    }
+
+    /**
+     * @param  array{tahun:int,bulan:int}  $period
+     * @return list<array{key:string,label:string,color:string,total:int}>
+     */
+    private function briSnapshotQuality(array $period): array
+    {
+        $counts = array_fill_keys(array_keys(self::QUALITY), 0);
+        foreach (PumkBriSnapshotBulanan::query()
+            ->where('tahun', $period['tahun'])
+            ->where('bulan', $period['bulan'])
+            ->select(['kolektibilitas_bumn', 'kolektibilitas_label', 'kolektibilitas_kode'])
+            ->cursor() as $snapshot) {
+            $key = $this->normalizeBriCollectibility([
+                $snapshot->kolektibilitas_bumn,
+                $snapshot->kolektibilitas_label,
+                $snapshot->kolektibilitas_kode,
+            ]);
+            if ($key !== null) {
+                $counts[$key]++;
+            }
+        }
+
+        if (array_sum($counts) === 0) {
+            return [];
+        }
+
+        return collect(self::QUALITY)
+            ->map(fn (array $item, string $key): array => [
+                'key' => $key,
+                'label' => $item['label'],
+                'color' => $item['color'],
+                'total' => $counts[$key],
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  list<mixed>  $values
+     */
+    private function normalizeBriCollectibility(array $values): ?string
+    {
+        foreach ($values as $value) {
+            $normalized = Str::of((string) $value)
+                ->trim()
+                ->upper()
+                ->replaceMatches('/[^A-Z0-9]+/', ' ')
+                ->trim()
+                ->toString();
+            if ($normalized === '') {
+                continue;
+            }
+
+            $category = match (true) {
+                $normalized === 'L',
+                str_starts_with($normalized, 'LANCAR'),
+                preg_match('/^(?:(?:KOLEKTIBILITAS|KOL) )?1(?: |$)/', $normalized) === 1 => 'lancar',
+                $normalized === 'KL',
+                str_starts_with($normalized, 'KURANG LANCAR'),
+                preg_match('/^(?:(?:KOLEKTIBILITAS|KOL) )?2(?: |$)/', $normalized) === 1 => 'kurang_lancar',
+                $normalized === 'D',
+                str_starts_with($normalized, 'DIRAGUKAN'),
+                preg_match('/^(?:(?:KOLEKTIBILITAS|KOL) )?3(?: |$)/', $normalized) === 1 => 'diragukan',
+                $normalized === 'M',
+                str_starts_with($normalized, 'MACET'),
+                preg_match('/^(?:(?:KOLEKTIBILITAS|KOL) )?4(?: |$)/', $normalized) === 1 => 'macet',
+                $normalized === 'B',
+                str_starts_with($normalized, 'BERMASALAH'),
+                preg_match('/^(?:(?:KOLEKTIBILITAS|KOL) )?5(?: |$)/', $normalized) === 1 => 'bermasalah',
+                default => null,
+            };
+            if ($category !== null) {
+                return $category;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array{tahun:int,bulan:int}  $period
+     * @return list<array{label:string,total:int}>
+     */
+    private function briSnapshotBreakdown(string $dimension, array $period): array
+    {
+        $labelExpression = $dimension === 'region'
+            ? "COALESCE(NULLIF(TRIM(snapshot.kabupaten_kota), ''), NULLIF(TRIM(snapshot.provinsi), ''), NULLIF(TRIM(snapshot.wilayah_sumber), ''), NULLIF(TRIM(mitra.wilayah), ''), 'Tidak Diketahui')"
+            : "COALESCE(NULLIF(TRIM(snapshot.jenis_usaha), ''), NULLIF(TRIM(snapshot.sektor_ekonomi_bumn), ''), NULLIF(TRIM(snapshot.sektor_usaha_sumber), ''), NULLIF(TRIM(mitra.sektor_usaha), ''), 'Tidak Diketahui')";
+
+        $labelRows = DB::table('pumk_bri_snapshot_bulanan as snapshot')
+            ->join('pumk_bri_mitra as mitra', 'mitra.id', '=', 'snapshot.mitra_id')
+            ->where('snapshot.tahun', $period['tahun'])
+            ->where('snapshot.bulan', $period['bulan'])
+            ->select('snapshot.mitra_id')
+            ->selectRaw("{$labelExpression} as label");
+
+        return DB::query()
+            ->fromSub($labelRows, 'snapshot_labels')
+            ->select('label')
+            ->selectRaw('COUNT(DISTINCT mitra_id) as total')
+            ->groupBy('label')
+            ->orderByDesc('total')
+            ->orderBy('label')
+            ->limit(6)
+            ->get()
+            ->map(fn (object $row): array => [
+                'label' => (string) $row->label,
+                'total' => (int) $row->total,
+            ])
+            ->all();
     }
 
     private function mitraBreakdown(string $category, string $dimension): array
